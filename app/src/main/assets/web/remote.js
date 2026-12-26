@@ -288,6 +288,8 @@
     document.getElementById("histCanvas").hidden = !(histSupported && histVisible);
   }
 
+  var lastShotTotal = -1;
+
   async function refreshStatus() {
     var connPill = document.getElementById("connPill");
     var connText = document.getElementById("connText");
@@ -379,7 +381,10 @@
       document.getElementById("sysFw").textContent = st.firmware || "--";
       document.getElementById("sysSerial").textContent = st.serial || "--";
       document.getElementById("sysWifi").textContent = st.wifiSsid || "--";
-      document.getElementById("sysShots").textContent = String((st.shot && st.shot.total) || 0);
+      var shotTotal = (st.shot && st.shot.total) || 0;
+      document.getElementById("sysShots").textContent = String(shotTotal);
+      if (lastShotTotal >= 0 && shotTotal > lastShotTotal) awaitNewPhotos(shotTotal - lastShotTotal);
+      lastShotTotal = shotTotal;
 
       var isShooting = !!(st.shot && st.shot.shooting);
       if (st.preview && st.preview.available) {
@@ -493,10 +498,10 @@
     apiPost("/api/af");
   });
   document.getElementById("shootAfBtn").addEventListener("click", function () {
-    apiPost("/api/shoot?af=1").then(function () { setTimeout(loadPhotos, 1400); });
+    apiPost("/api/shoot?af=1");
   });
   document.getElementById("shootBtn").addEventListener("click", function () {
-    apiPost("/api/shoot?af=0").then(function () { setTimeout(loadPhotos, 1400); });
+    apiPost("/api/shoot?af=0");
   });
 
   function getZoomPct() {
@@ -601,7 +606,7 @@
       f.classList.remove("is-on");
       void f.offsetWidth;
       f.classList.add("is-on");
-      apiPost("/api/shoot?af=1").then(function () { setTimeout(loadPhotos, 1400); });
+      apiPost("/api/shoot?af=1");
     });
     document.addEventListener("keydown", function (e) {
       if (!isFs()) return;
@@ -1351,6 +1356,9 @@
   var galleryOrder = "newest";
   var galleryFreeBytes = -1;
   var galleryPageSize = 18;
+  var newPhotosExpected = 0;
+  var newPhotosDeadline = 0;
+  var newPhotosTimer = null;
   var selectMode = false;
   var selectedIds = {};
   var photoBust = {};
@@ -1396,6 +1404,10 @@
     document.getElementById("bulkDeleteBtn").disabled = ids.length === 0;
   }
 
+  function readablePhotos() {
+    return galleryPhotos.filter(function (p) { return !p.unreadable; });
+  }
+
   function updateGallerySummary() {
     var freeStr = formatBytes(galleryFreeBytes);
     var countStr = galleryTotal + " foto" + (galleryTotal === 1 ? "" : "s");
@@ -1403,9 +1415,11 @@
 
     var pager = document.getElementById("galleryPager");
     var hasMore = galleryPhotos.length < galleryTotal;
+    var unreadable = galleryPhotos.length - readablePhotos().length;
     pager.hidden = galleryTotal === 0;
     document.getElementById("galleryPageInfo").textContent =
-      "Mostrando " + galleryPhotos.length + " de " + galleryTotal;
+      "Mostrando " + galleryPhotos.length + " de " + galleryTotal +
+      (unreadable ? " · " + unreadable + " ilegible" + (unreadable === 1 ? "" : "s") : "");
     document.getElementById("loadMoreBtn").hidden = !hasMore;
   }
 
@@ -1491,13 +1505,16 @@
   }
 
   async function stepLightbox(delta) {
-    var target = dlgIndex + delta;
-    if (target < 0) return;
-    if (target >= galleryPhotos.length && galleryPhotos.length < galleryTotal) {
-      await loadPhotos(true);
-    }
-    if (target < galleryPhotos.length) {
-      openLightboxAt(target);
+    // Las fotos ilegibles se saltan
+    for (var target = dlgIndex + delta; target >= 0; target += delta) {
+      if (target >= galleryPhotos.length && galleryPhotos.length < galleryTotal) {
+        await loadPhotos(true);
+      }
+      if (target >= galleryPhotos.length) return;
+      if (!galleryPhotos[target].unreadable) {
+        openLightboxAt(target);
+        return;
+      }
     }
   }
 
@@ -1568,10 +1585,11 @@
       updateGallerySummary();
       renderGallery();
       if (photoDialog.open) {
-        if (!galleryPhotos.length) {
+        var nextIdx = Math.min(dlgIndex, galleryPhotos.length - 1);
+        while (nextIdx >= 0 && galleryPhotos[nextIdx].unreadable) nextIdx--;
+        if (nextIdx < 0) {
           photoDialog.close();
         } else {
-          var nextIdx = Math.min(dlgIndex, galleryPhotos.length - 1);
           openLightboxAt(nextIdx);
         }
       }
@@ -1700,6 +1718,15 @@
     galleryPhotos.forEach(function (p, idx) {
       var btn = document.createElement("button");
       btn.type = "button";
+      if (p.unreadable) {
+        // Sin miniatura ni datos: no se abre ni se selecciona, para no borrar a ciegas algo que no se ve
+        btn.className = "photo-tile is-unreadable";
+        btn.disabled = true;
+        btn.innerHTML = '<span class="photo-missing">' + iconSvg("i-alert-circle") + "</span>" +
+          '<div class="photo-meta"><strong>#' + p.id + '</strong><span class="soft">Ilegible</span></div>';
+        grid.appendChild(btn);
+        return;
+      }
       btn.className = "photo-tile" + (selectedIds[p.id] ? " is-selected" : "");
 
       if (selectMode || selectedIds[p.id]) {
@@ -1742,6 +1769,36 @@
     });
   }
 
+  // La camara tarda varios segundos en indexar una foto recien hecha: se consulta el total hasta que aparece.
+  // Se activa con el contador de disparos del status, asi que cubre tambien el boton fisico y el timelapse.
+  function awaitNewPhotos(count) {
+    newPhotosExpected = Math.max(newPhotosExpected, galleryTotal) + count;
+    newPhotosDeadline = Date.now() + 25000;
+    if (!newPhotosTimer) newPhotosTimer = setTimeout(checkNewPhotos, 1000);
+  }
+
+  async function checkNewPhotos() {
+    // Recargar con el visor abierto o en seleccion cambiaria la foto sobre la que actuan sus botones
+    if (photoDialog.open || selectMode) {
+      newPhotosDeadline = Date.now() + 25000;
+      newPhotosTimer = setTimeout(checkNewPhotos, 1500);
+      return;
+    }
+    try {
+      var res = await fetch("/api/photos?offset=0&limit=1", { cache: "no-store" });
+      var data = await res.json();
+      if (data.ok !== false && data.total !== galleryTotal && !photoDialog.open && !selectMode) {
+        await loadPhotos(false);
+      }
+    } catch (ignored) {}
+    if (galleryTotal < newPhotosExpected && Date.now() < newPhotosDeadline) {
+      newPhotosTimer = setTimeout(checkNewPhotos, 1500);
+    } else {
+      newPhotosTimer = null;
+      newPhotosExpected = 0;
+    }
+  }
+
   async function loadPhotos(append) {
     var grid = document.getElementById("photosGrid");
     var offset = append ? galleryPhotos.length : 0;
@@ -1751,6 +1808,7 @@
         { cache: "no-store" }
       );
       var data = await res.json();
+      if (data.ok === false) throw new Error(data.error || "respuesta no válida");
       var list = data.photos || [];
       galleryTotal = data.total !== undefined ? data.total : list.length;
       if (data.freeBytes !== undefined) galleryFreeBytes = data.freeBytes;
@@ -1759,8 +1817,9 @@
       } else {
         galleryPhotos = list;
       }
-      if (!liveEnabled && previewEmpty && !previewEmpty.hidden && galleryPhotos[0]) {
-        previewImg.src = "/api/photo/thumb?id=" + galleryPhotos[0].id;
+      var firstReadable = readablePhotos()[0];
+      if (!liveEnabled && previewEmpty && !previewEmpty.hidden && firstReadable) {
+        previewImg.src = "/api/photo/thumb?id=" + firstReadable.id;
         previewImg.hidden = false;
         previewEmpty.hidden = true;
       }
@@ -1789,7 +1848,7 @@
     renderGallery();
   });
   document.getElementById("selectAllBtn").addEventListener("click", function () {
-    galleryPhotos.forEach(function (p) { selectedIds[p.id] = true; });
+    readablePhotos().forEach(function (p) { selectedIds[p.id] = true; });
     updateBulkUi();
     renderGallery();
   });

@@ -38,5 +38,15 @@ public class Shell {
         nativeExec(command);
     }
 
+    // nativeExec corre como root en el sistema base de la camara, fuera del chroot /android: alli no existe
+    // /data/lib/... Igual que OpenMemories-Tweak, se recupera el entorno de este proceso (incluido el descriptor
+    // de las propiedades de Android) y se ejecuta el comando dentro del chroot
+    public static void execAndroid(String command) throws NativeException {
+        int pid = android.os.Process.myPid();
+        exec("ps e --no-heading " + pid
+                + " | (read _ _ _ _ _ e;export $e;echo $ANDROID_PROPERTY_WORKSPACE | (IFS=, read f _;eval \"exec $f< /proc/"
+                + pid + "/fd/$f\";/bin/busybox chroot /android " + command + "))");
+    }
+
     private static native void nativeExec(String command) throws NativeException;
 }

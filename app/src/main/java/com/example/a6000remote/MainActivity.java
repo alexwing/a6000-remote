@@ -415,7 +415,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
                 }
                 String lastErr = "";
                 try {
-                    Shell.exec(adbdPath + " &");
+                    Shell.execAndroid(adbdPath + " &");
                 } catch (Throwable t) {
                     lastErr = t.toString();
                     try {
@@ -425,7 +425,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
                     }
                 }
                 boolean up = false;
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 20; i++) {
                     try { Thread.sleep(300); } catch (InterruptedException ignored) {}
                     if (isLocalPortOpen(5555)) {
                         up = true;

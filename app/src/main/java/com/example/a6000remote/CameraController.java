@@ -600,37 +600,63 @@ public class CameraController {
         }
     };
 
+    // Tras cancelar un AF bloqueado, el firmware necesita una pausa: sin ella el siguiente falla o no avisa nunca
+    private static final long AF_RESTART_DELAY_MS = 150L;
+    private Runnable pendingAf;
+
+    // Solo desde el hilo principal. onFail (opcional) se ejecuta si el AF no llega a arrancar; el motivo queda en lastAfError
+    private void startAutoFocus(final Camera.AutoFocusCallback cb, final Runnable onFail) {
+        cancelAf();
+        pendingAf = new Runnable() {
+            @Override
+            public void run() {
+                pendingAf = null;
+                try {
+                    if (normalCam == null) throw new IllegalStateException("Camara no abierta");
+                    normalCam.autoFocus(new Camera.AutoFocusCallback() {
+                        private boolean fired = false;
+
+                        @Override
+                        public void onAutoFocus(boolean success, Camera camera) {
+                            // El firmware puede avisar mas de una vez por enfoque
+                            if (fired) return;
+                            fired = true;
+                            cb.onAutoFocus(success, camera);
+                        }
+                    });
+                } catch (Throwable t) {
+                    lastAfError = t.toString();
+                    Log.w(TAG, "autoFocus: " + t);
+                    if (onFail != null) onFail.run();
+                }
+            }
+        };
+        mainHandler.postDelayed(pendingAf, AF_RESTART_DELAY_MS);
+    }
+
+    // Solo desde el hilo principal
+    private void cancelAf() {
+        if (pendingAf != null) {
+            mainHandler.removeCallbacks(pendingAf);
+            pendingAf = null;
+        }
+        try { if (normalCam != null) normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
+    }
+
     // Lanza el AF en el hilo principal y espera (hasta waitMs) al callback para devolver el resultado real
     private void runAutoFocusAndWait(JSONObject res, int waitMs) throws Exception {
         final long seq = afSeq;
         lastAfError = "";
         if (Looper.myLooper() == Looper.getMainLooper()) {
             // Boton fisico (hilo principal): el callback llega a este mismo hilo, asi que no se puede esperar aqui
-            try {
-                if (normalCam != null) {
-                    try { normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
-                    normalCam.autoFocus(afCallback);
-                }
-            } catch (Throwable t) {
-                lastAfError = t.toString();
-                Log.w(TAG, "autoFocus: " + t);
-            }
+            startAutoFocus(afCallback, null);
             res.put("afDone", false);
             return;
         }
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                try {
-                    if (normalCam != null) {
-                        // Un AF ya bloqueado no vuelve a llamar al callback: se cancela antes
-                        try { normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
-                        normalCam.autoFocus(afCallback);
-                    }
-                } catch (Throwable t) {
-                    lastAfError = t.toString();
-                    Log.w(TAG, "autoFocus: " + t);
-                }
+                startAutoFocus(afCallback, null);
             }
         });
         long deadline = System.currentTimeMillis() + waitMs;
@@ -655,9 +681,7 @@ public class CameraController {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
-                        try {
-                            if (normalCam != null) normalCam.cancelAutoFocus();
-                        } catch (Throwable ignored) {}
+                        cancelAf();
                     }
                 });
                 res.put("ok", true);
@@ -704,7 +728,7 @@ public class CameraController {
                     mainHandler.post(new Runnable() {
                         @Override
                         public void run() {
-                            try { if (normalCam != null) normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
+                            cancelAf();
                         }
                     });
                     if (prev == null) {
@@ -887,11 +911,20 @@ public class CameraController {
                             magRatio = 100;
                         }
                         if (withAf) {
-                            normalCam.autoFocus(new Camera.AutoFocusCallback() {
+                            startAutoFocus(new Camera.AutoFocusCallback() {
                                 @Override
                                 public void onAutoFocus(boolean success, Camera camera) {
                                     recordAf(success);
-                                    takePictureNow();
+                                    // Si el disparo ya vencio por timeout, un aviso tardio no debe disparar
+                                    if (shooting) takePictureNow();
+                                }
+                            }, new Runnable() {
+                                @Override
+                                public void run() {
+                                    mainHandler.removeCallbacks(shotTimeoutRunnable);
+                                    lastShotStatus = "Err: " + lastAfError;
+                                    shooting = false;
+                                    notifyEvent(lastShotStatus);
                                 }
                             });
                         } else {
@@ -1633,20 +1666,7 @@ public class CameraController {
                 int count = 0;
                 SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
                 while (cursor.moveToNext() && count < limit) {
-                    ImageInfo info = mm.getImageInfo(cursor);
-                    JSONObject item = new JSONObject();
-                    item.put("id", mm.getImageId(cursor));
-                    item.put("folder", safeStr(info.getFolder()));
-                    item.put("filename", safeStr(info.getFilename()));
-                    item.put("date", info.getDate() != null ? fmt.format(info.getDate()) : "");
-                    item.put("width", info.getWidth());
-                    item.put("height", info.getHeight());
-                    item.put("focalLength", info.getFocalLength());
-                    item.put("aperture", info.getAperture());
-                    item.put("exposureTime", info.getExposureTime());
-                    item.put("iso", info.getIso());
-                    item.put("orientation", info.getOrientation());
-                    arr.put(item);
+                    arr.put(describePhoto(mm, cursor, fmt));
                     count++;
                 }
             }
@@ -1668,6 +1688,46 @@ public class CameraController {
             }
         }
         return out;
+    }
+
+    // El indice puede incluir fotos que ya no estan en la tarjeta o que el firmware no sabe leer: se devuelven marcadas con "unreadable"
+    // en vez de omitirlas, porque la web pagina por posicion
+    private JSONObject describePhoto(MediaManager mm, Cursor cursor, SimpleDateFormat fmt) throws Exception {
+        JSONObject item = new JSONObject();
+        item.put("id", mm.getImageId(cursor));
+        try {
+            ImageInfo info = mm.getImageInfo(cursor);
+            item.put("folder", safeStr(info.getFolder()));
+            String filename = safeStr(info.getFilename());
+            item.put("filename", filename);
+            // Archivo borrado fuera de la camara: el indice conserva la entrada, pero todos sus datos llegan vacios
+            if (filename.length() == 0) {
+                item.put("unreadable", true);
+                return item;
+            }
+            item.put("date", photoDate(info, fmt));
+            item.put("width", info.getWidth());
+            item.put("height", info.getHeight());
+            item.put("focalLength", info.getFocalLength());
+            item.put("aperture", info.getAperture());
+            item.put("exposureTime", info.getExposureTime());
+            item.put("iso", info.getIso());
+            item.put("orientation", info.getOrientation());
+        } catch (Throwable t) {
+            warnOnce("photoInfo", t);
+            item.put("unreadable", true);
+        }
+        return item;
+    }
+
+    // ImageInfo.getDate lanza NullPointerException si la foto no trae fecha
+    private static String photoDate(ImageInfo info, SimpleDateFormat fmt) {
+        try {
+            java.util.Date d = info.getDate();
+            return d != null ? fmt.format(d) : "";
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     public long getSdFreeBytes() {

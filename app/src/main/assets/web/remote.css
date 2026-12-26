@@ -1004,6 +1004,16 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   background: #070b13;
 }
 
+.photo-tile.is-unreadable { border-style: dashed; cursor: default; }
+.photo-missing {
+  aspect-ratio: 3 / 2;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+.photo-missing .icon { width: 28px; height: 28px; }
+
 .photo-meta {
   padding: 7px var(--space-2);
   font-size: var(--fs-xs);
