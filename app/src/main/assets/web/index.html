@@ -235,12 +235,13 @@
           <div class="tabpanels">
             <!-- 1. Exposición -->
             <div role="tabpanel" class="tabpanel" id="panel-exposure" aria-labelledby="tab-exposure">
-              <p class="card-sub panel-note"><span id="modeBadge">Modo: --</span> · En modo Auto la cámara bloquea varios ajustes; usa P/A/S/M</p>
-              <div class="form-stack">
+                            <div class="form-stack">
                 <div class="field">
                   <label for="sceneModeSelect">Modo de exposición</label>
                   <select id="sceneModeSelect" class="adv-select" data-ui="chips" data-lead="program-auto,aperture-priority,shutter-speed,manual-exposure,auto" data-setting="sceneMode" data-exp="sceneMode"></select>
                 </div>
+
+                <div id="expNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
 
                 <div class="stepper-grid">
                   <div class="stepper-box">
@@ -285,14 +286,13 @@
 
                 <div class="field">
                   <label for="meteringSelect">Medición</label>
-                  <select id="meteringSelect" class="adv-select" data-ui="segmented" data-setting="meteringMode" data-exp="meteringMode"></select>
+                  <select id="meteringSelect" class="adv-select" data-ui="cards" data-setting="meteringMode" data-exp="meteringMode"></select>
                 </div>
               </div>
             </div>
 
             <!-- 2. Color -->
             <div role="tabpanel" class="tabpanel" id="panel-color" aria-labelledby="tab-color" hidden>
-              <p class="card-sub panel-note">En modo Auto la cámara bloquea varios ajustes; usa P/A/S/M</p>
               <div class="form-stack">
                 <div class="field">
                   <label for="wbSelect"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg>Balance de blancos</label>
@@ -314,6 +314,7 @@
                   <label for="hdrSelect">HDR automático</label>
                   <select id="hdrSelect" class="adv-select" data-ui="segmented" data-setting="hdr" data-exp="hdr"></select>
                 </div>
+                <div id="colorNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
@@ -330,9 +331,9 @@
                 </div>
                 <div class="field">
                   <label for="areaSelect">Área de enfoque</label>
-                  <select id="areaSelect" class="adv-select" data-ui="areas" data-setting="focusAreaMode" data-exp="focusArea"></select>
-                  <p id="areaHint" class="soft adv-hint"></p>
+                  <select id="areaSelect" class="adv-select" data-ui="cards" data-setting="focusAreaMode" data-exp="focusArea"></select>
                 </div>
+                <div id="focusNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
@@ -340,14 +341,13 @@
             <div role="tabpanel" class="tabpanel" id="panel-shoot" aria-labelledby="tab-shoot" hidden>
               <div class="form-stack">
                 <div class="field">
-                  <label for="driveSelect"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Modo de manejo (Drive)</label>
-                  <select id="driveSelect" data-setting="driveMode" data-ui="segmented"></select>
+                  <label for="driveSelect"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Tipo de disparo</label>
+                  <select id="driveSelect" data-setting="driveMode" data-ui="cards"></select>
                 </div>
                 <div class="field">
                   <label for="selfTimerSelect"><svg class="icon" aria-hidden="true"><use href="#i-hourglass"/></svg>Autodisparador</label>
                   <select id="selfTimerSelect" data-setting="selfTimer" data-ui="segmented" data-sort="num"></select>
                 </div>
-                <p id="driveHint" class="soft adv-hint">Elige «Ráfaga» o «Bracket» en el drive para ver los ajustes de ráfaga y bracketing.</p>
                 <div class="field" data-drive="burst" hidden>
                   <label for="burstSelect">Velocidad de ráfaga</label>
                   <select id="burstSelect" class="adv-select" data-ui="segmented" data-setting="burstSpeed" data-exp="burstSpeed"></select>
@@ -368,6 +368,7 @@
                   <label for="flashSelect"><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg>Flash</label>
                   <select id="flashSelect" class="adv-select" data-ui="segmented" data-setting="flashMode" data-exp="flashMode"></select>
                 </div>
+                <div id="shootNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
@@ -380,12 +381,13 @@
                 </div>
                 <div class="field">
                   <label for="aspectSelect">Relación de aspecto</label>
-                  <select id="aspectSelect" class="adv-select" data-ui="segmented" data-setting="aspectRatio" data-exp="aspectRatio"></select>
+                  <select id="aspectSelect" class="adv-select" data-ui="cards" data-setting="aspectRatio" data-exp="aspectRatio"></select>
                 </div>
                 <div class="field">
                   <label for="sizeSelect">Tamaño de imagen</label>
-                  <select id="sizeSelect" class="adv-select" data-ui="segmented" data-setting="imageSize" data-exp="imageSize"></select>
+                  <select id="sizeSelect" class="adv-select" data-ui="cards" data-setting="imageSize" data-exp="imageSize"></select>
                 </div>
+                <div id="fileNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 

@@ -245,20 +245,183 @@
   try { histVisible = localStorage.getItem("a6000-hist") !== "0"; } catch (e) {}
   var lastTouch = { x: 0.5, y: 0.5 };
 
-  // La cámara también anuncia local, spot y wide, pero los ignora: solo estas tres cambian el área
-  var AREA_HINTS = {
-    "multi": "La cámara elige entre 25 zonas de casi todo el encuadre. Para escenas generales.",
-    "center": "Enfoca siempre en el centro. Para encuadrar primero y recomponer después.",
-    "flex-spot": "Enfoca en el punto marcado. Toca la imagen del visor para moverlo."
+  // Frase bajo cada control con lo que hace la opción elegida
+  var HINTS = {
+    sceneMode: {
+      "program-auto": "La cámara elige apertura y velocidad; el resto lo decides tú.",
+      "aperture-priority": "Eliges la apertura (cuánto fondo sale borroso) y la cámara pone la velocidad.",
+      "shutter-speed": "Eliges la velocidad (congelar o dejar rastro) y la cámara pone la apertura.",
+      "manual-exposure": "Eliges apertura y velocidad."
+    },
+    meteringMode: {
+      "multi": "Mide la luz de todo el encuadre. Para casi todo.",
+      "center-weighted": "Mide todo, pero cuenta más el centro.",
+      "center-spot": "Mide solo un círculo pequeño en el centro. Para contraluces."
+    },
+    focusMode: {
+      "manual": "Enfocas tú con el anillo del objetivo.",
+      "auto": "Enfoca la cámara.",
+      "dmf": "Enfoca la cámara y luego puedes retocar con el anillo."
+    },
+    afMode: {
+      "af-a": "La cámara decide entre AF-S y AF-C según se mueva el sujeto.",
+      "af-s": "Enfoca una vez y se queda ahí. Para sujetos quietos.",
+      "af-c": "Sigue enfocando todo el rato. Para sujetos en movimiento."
+    },
+    focusAreaMode: {
+      "multi": "La cámara elige entre 25 zonas de casi todo el encuadre. Para escenas generales.",
+      "center": "Enfoca siempre en el centro. Para encuadrar primero y recomponer después.",
+      "flex-spot": "Enfoca en el punto marcado. Toca la imagen del visor para moverlo."
+    },
+    driveMode: {
+      "single": "Una foto por disparo.",
+      "burst": "Fotos seguidas, muy juntas en el tiempo.",
+      "bracket": "Varias fotos de la misma escena, cada una con un ajuste distinto."
+    },
+    bracketMode: {
+      "exposure": "Cada foto con distinta luz: más oscura, normal y más clara.",
+      "white-balance": "Tres fotos, cada una con un tono de blanco distinto.",
+      "dro": "Tres fotos, cada una con las sombras más o menos aclaradas."
+    },
+    dro: {
+      "off": "Sin corrección de sombras.", "auto": "La cámara aclara las sombras si hace falta.",
+      "on": "Aclara siempre las sombras."
+    },
+    hdr: {
+      "off": "Una sola toma.", "auto": "Une tres tomas para no perder luces ni sombras.",
+      "on": "Une tres tomas para no perder luces ni sombras, con la diferencia de exposición fija."
+    },
+    storageFormat: {
+      "jpeg": "Lista para compartir, ocupa poco. Permite HDR y efectos.",
+      "raw": "Para revelar en el ordenador. Sin HDR ni efectos.",
+      "rawjpeg": "Guarda las dos versiones de cada foto. Sin HDR ni efectos."
+    }
   };
+  var IMAGE_SIZES = {
+    "3:2": { "large": "6000×4000, 24 MP", "midium": "4240×2832, 12 MP", "small": "3008×2000, 6 MP" },
+    "16:9": { "large": "6000×3376, 20 MP", "midium": "4240×2400, 10 MP", "small": "3008×1688, 5 MP" }
+  };
+  var curExp = {};
+
+  function hintFor(key, v) {
+    if (key === "focusAreaMode" && curExp.focusMode === "manual") return "En MF enfocas tú: el área se usará al volver a AF.";
+    if (key === "imageSize") {
+      if (curExp.storageFormat === "raw") return "Solo afecta al JPEG: ahora guardas únicamente RAW.";
+      return (IMAGE_SIZES[curExp.aspectRatio] || {})[v] || "";
+    }
+    if (key === "selfTimer") {
+      if (Number(v)) return "Mientras esté puesto no hay bracket.";
+      return curExp.driveMode && curExp.driveMode !== "single" ? "Al ponerlo, el tipo de disparo vuelve a Único." : "";
+    }
+    if (key === "bracketStep" && Number(v) > 7) return "Con pasos de 1 EV o más, la cámara hace 3 fotos.";
+    return (HINTS[key] || {})[v] || "";
+  }
+
+  // Comprobado en la A6000 ajuste a ajuste: la cámara anuncia estas opciones siempre, pero las ignora según lo demás que
+  // haya puesto. Solo se ofrecen las que surten efecto.
+  function isCreative(mode) {
+    return /^(program-auto|aperture-priority|shutter-speed|manual-exposure)$/.test(mode);
+  }
+  // Lo que admite cada escena; en todas, la cámara decide además exposición, color, área de enfoque y modo AF
+  var SCENE_FLASH = {
+    "landscape": /^(on|off)$/, "sunset": /^(on|off)$/, "sports": /^(on|off)$/,
+    "night": /^off$/, "hand-held-twilight": /^off$/, "anti-motion-blur": /^off$/, "night-portrait": /^on$/
+  };
+  function isMultiShot(mode) { return mode === "hand-held-twilight" || mode === "anti-motion-blur"; }
+  function hasHdr(exp) { return !!exp.hdr && exp.hdr !== "off"; }
+
+  function offered(key, list, exp) {
+    var mode = exp.sceneMode;
+    var free = isCreative(mode);
+    var scene = !free && mode !== "auto";
+    return (list || []).filter(function (v) {
+      v = String(v);
+      if (key === "focusAreaMode") return !!HINTS.focusAreaMode[v];
+      if (key === "flashMode") return free ? v !== "auto" : !SCENE_FLASH[mode] || SCENE_FLASH[mode].test(v);
+      if (key === "driveMode") {
+        if (scene) return v === (mode === "sports" ? "burst" : "single");
+        if (v === "bracket") return free && !hasHdr(exp) && !exp.selfTimer;
+        return v === "single" || !hasHdr(exp);
+      }
+      if (key === "selfTimer") return v === "0" || !(mode === "sports" || isMultiShot(mode) || hasHdr(exp));
+      if (key === "storageFormat") return v === "jpeg" || !isMultiShot(mode);
+      if (key === "bracketCount") return v !== "5" || (exp.bracketMode === "exposure" && exp.bracketStep <= 7);
+      return true;
+    });
+  }
+
+  function setNote(id, text, action, key, value) {
+    var note = document.getElementById(id);
+    note.hidden = !text;
+    if (!text) return;
+    var btn = note.querySelector("button");
+    note.querySelector("p").textContent = text;
+    btn.textContent = action;
+    btn.dataset.key = key;
+    btn.dataset.value = value;
+  }
+  ["expNote", "colorNote", "focusNote", "shootNote", "fileNote"].forEach(function (id) {
+    document.querySelector("#" + id + " button").addEventListener("click", function (e) {
+      var d = e.currentTarget.dataset;
+      apiPost("/api/setting?key=" + encodeURIComponent(d.key) + "&value=" + encodeURIComponent(d.value));
+    });
+  });
+
+  // Campos que la cámara bloquea ahora: se ocultan y una nota explica cómo recuperarlos
+  function updateLocks(exp) {
+    var mode = exp.sceneMode;
+    var free = isCreative(mode);
+    var raw = exp.storageFormat !== "jpeg";
+    var effect = !!exp.pictureEffect && exp.pictureEffect !== "off";
+    var hdr = hasHdr(exp);
+    var scene = !free && mode !== "auto";
+    var toP = ["Pasar a P (Programa)", "sceneMode", "program-auto"];
+    function show(id, on) { document.getElementById(id).closest(".field").hidden = !on; }
+    function note(id, text, act) { setNote.apply(null, [id, text].concat(act || [])); }
+    // Con una sola opción no hay nada que elegir
+    function choice(id) { return document.getElementById(id).options.length > 1; }
+
+    document.querySelector(".stepper-grid").hidden = !free;
+    ["evRange", "isoSelect", "meteringSelect"].forEach(function (id) { show(id, free); });
+    note("expNote", free ? "" : "En este modo la cámara decide la exposición, el ISO y la medición.", toP);
+    [["valAp", mode === "aperture-priority" || mode === "manual-exposure"],
+      ["valSs", mode === "shutter-speed" || mode === "manual-exposure"]].forEach(function (d) {
+      var box = document.getElementById(d[0]).closest(".stepper-box");
+      box.classList.toggle("is-auto", !d[1]);
+      box.querySelectorAll("button").forEach(function (b) { b.disabled = !d[1]; });
+    });
+
+    show("wbSelect", free);
+    show("colorSelect", free && !effect);
+    show("droSelect", free && !effect && !hdr);
+    show("effectSelect", free && !raw);
+    show("hdrSelect", free && !raw && !effect);
+    if (!free) note("colorNote", "En este modo la cámara decide el color.", toP);
+    else if (raw) note("colorNote", "Los efectos y el HDR solo funcionan guardando en JPEG.", ["Guardar solo JPEG", "storageFormat", "jpeg"]);
+    else if (effect) note("colorNote", "Con un efecto puesto no se aplican estilo, DRO ni HDR.", ["Quitar el efecto", "pictureEffect", "off"]);
+    else note("colorNote", "");
+
+    show("afModeSelect", !scene);
+    show("areaSelect", !scene);
+    note("focusNote", scene ? "En esta escena la cámara elige el área de enfoque y el modo AF." : "", toP);
+
+    show("driveSelect", choice("driveSelect"));
+    show("selfTimerSelect", choice("selfTimerSelect"));
+    show("flashSelect", choice("flashSelect"));
+    if (exp.driveMode === "bracket") show("bracketCountSelect", choice("bracketCountSelect"));
+    if (scene) note("shootNote", mode === "sports" ? "En Deportes la cámara dispara siempre en ráfaga." : "En esta escena no hay ráfaga ni bracket.", toP);
+    else if (hdr) note("shootNote", "Con HDR no hay ráfaga, bracket ni autodisparador.", ["Quitar el HDR", "hdr", "off"]);
+    else note("shootNote", "");
+
+    show("storageSelect", choice("storageSelect"));
+    note("fileNote", isMultiShot(mode) ? "Esta escena solo guarda en JPEG." : "", toP);
+  }
 
   function updateAdvanced(st, exp, sup) {
-    var areas = (sup.focusAreaMode || []).filter(function (v) { return AREA_HINTS[v]; });
     ADV_SELECTS.forEach(function (d) {
-      var items = d[1] === "focusAreaMode" ? areas : sup[d[1]];
-      populateSelect(document.getElementById(d[0]), items, exp[d[2]], function (v) { return esLabel(d[1], v); });
+      populateSelect(document.getElementById(d[0]), offered(d[1], sup[d[1]], exp), exp[d[2]], function (v) { return esLabel(d[1], v); });
     });
-    updateAreaCards(exp.focusPoint, exp.focusMode === "manual");
+    updateFlexPoint(exp.focusPoint);
 
     var drive = exp.driveMode || "";
     document.querySelectorAll(".field[data-drive]").forEach(function (f) {
@@ -266,7 +429,7 @@
         (!f.dataset.bracketMode || exp.bracketMode === f.dataset.bracketMode);
       f.hidden = !show;
     });
-    document.getElementById("driveHint").hidden = (drive === "burst" || drive === "bracket");
+    updateLocks(exp);
 
     var af = st.lastAf || {};
     var afEl = document.getElementById("afResult");
@@ -357,7 +520,7 @@
       document.getElementById("hudEv").textContent = "EV " + evText;
       document.getElementById("valAp").textContent = ap;
       document.getElementById("valSs").textContent = ss;
-      document.getElementById("modeBadge").textContent = "Modo: " + (exp.sceneMode || "--");
+      curExp = exp;
 
       var evRange = document.getElementById("evRange");
       evStepCur = evStep;
@@ -377,9 +540,9 @@
       });
       populateSelect(document.getElementById("wbSelect"), sup.wb, exp.wb, labeler("wb"));
       populateSelect(document.getElementById("focusSelect"), sup.focusMode, exp.focusMode, labeler("focusMode"));
-      populateSelect(document.getElementById("driveSelect"), sup.driveMode, exp.driveMode, labeler("driveMode"));
+      populateSelect(document.getElementById("driveSelect"), offered("driveMode", sup.driveMode, exp), exp.driveMode, labeler("driveMode"));
       populateSelect(document.getElementById("colorSelect"), sup.colorMode, exp.colorMode, labeler("colorMode"));
-      populateSelect(document.getElementById("selfTimerSelect"), sup.selfTimer, exp.selfTimer, function (v) {
+      populateSelect(document.getElementById("selfTimerSelect"), offered("selfTimer", sup.selfTimer, exp), exp.selfTimer, function (v) {
         return Number(v) === 0 ? "Off" : v + " s";
       });
 
@@ -705,7 +868,6 @@
       [/incandescent/, "i-lightbulb"], [/fluorescent/, "i-tube"], [/flash/, "i-zap"], [/custom/, "i-sliders"],
       [/color-temp/, "i-thermometer"], [/underwater/, "i-droplet"], [/twilight/, "i-sunset"]
     ],
-    driveMode: [[/single/, "i-camera"], [/burst|continuous/, "i-layers"], [/bracket/, "i-exposure"]],
     colorMode: [[/portrait/, "i-user"], [/landscape/, "i-mountain"], [/sunset/, "i-sunset"], [/night/, "i-moon"]],
     sceneMode: [
       [/portrait/, "i-user"], [/landscape/, "i-mountain"], [/sunset/, "i-sunset"], [/night/, "i-moon"],
@@ -770,7 +932,7 @@
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", "false");
       b.dataset.value = o.value;
-      var ic = optIcon(ui.key, o.value);
+      var ic = CARD_PICS[ui.key] ? "" : optIcon(ui.key, o.value);
       var text = compact ? shortLabel(o.label) : o.label;
       b.innerHTML = (ic ? iconSvg(ic) : "") + "<span></span>";
       b.lastChild.textContent = text;
@@ -816,82 +978,72 @@
     return makeRadios(ui, opts, "ui-seg", "ui-seg-opt", true);
   }
 
-  // Tarjetas con el encuadre 3:2 dibujado (300x200) y los recuadros que da la cámara para cada área
+  // Tarjetas con un dibujo de lo que hace cada opción, sobre un encuadre 3:2 de 300x200.
+  // Los recuadros de enfoque son los que devuelve la cámara para cada área.
   var AREA_W = 45, AREA_H = 34;
-  function areaDrawing(v) {
-    var rects = "";
-    function rect(x, y, w, h) { rects += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4"/>'; }
-    if (v === "multi") {
-      for (var r = 0; r < 5; r++) for (var c = 0; c < 5; c++) rect(32 + c * 47.4, 18 + r * 33, 46.4 - 4, 32 - 4);
-    } else {
-      rect(150 - AREA_W / 2, 100 - AREA_H / 2, AREA_W, AREA_H);
-    }
-    return '<svg class="ui-area-pic" viewBox="0 0 300 200" aria-hidden="true"><g>' + rects + "</g></svg>";
+  function box(w, h, extra) {
+    return '<rect x="' + (300 - w) / 2 + '" y="' + (200 - h) / 2 + '" width="' + w + '" height="' + h + '" rx="4"' + (extra || "") + "/>";
   }
+  function grid(cols, rows, x, y, stepX, stepY) {
+    var out = "";
+    for (var i = 0; i < cols * rows; i++) {
+      out += '<rect x="' + (x + (i % cols) * stepX) + '" y="' + (y + Math.floor(i / cols) * stepY) +
+        '" width="' + (stepX - 5) + '" height="' + (stepY - 5) + '" rx="4"/>';
+    }
+    return out;
+  }
+  function circle(r, extra) { return '<circle cx="150" cy="100" r="' + r + '"' + (extra || "") + "/>"; }
+  function frame(x, y, opacity) {
+    return '<rect class="solid" x="' + x + '" y="' + y + '" width="84" height="60" rx="6" fill-opacity="' + opacity + '"/>';
+  }
+  var DASH = ' stroke-dasharray="10 8" fill="none"';
+  var CARD_PICS = {
+    focusAreaMode: {
+      "multi": grid(5, 5, 32, 18, 47.4, 33),
+      "center": box(AREA_W, AREA_H),
+      "flex-spot": box(AREA_W, AREA_H)
+    },
+    meteringMode: {
+      "multi": grid(6, 4, 14, 14, 46, 44),
+      "center-weighted": circle(80, DASH) + circle(42),
+      "center-spot": circle(16)
+    },
+    driveMode: {
+      "single": frame(108, 70, 0.35),
+      "burst": frame(60, 40, 0.15) + frame(84, 56, 0.25) + frame(108, 72, 0.35) + frame(132, 88, 0.5),
+      "bracket": frame(14, 70, 0.1) + frame(108, 70, 0.4) + frame(202, 70, 0.85)
+    },
+    aspectRatio: { "3:2": box(222, 148), "16:9": box(222, 125) },
+    imageSize: {
+      "large": box(240, 160),
+      "midium": box(240, 160, DASH) + box(170, 113),
+      "small": box(240, 160, DASH) + box(120, 80)
+    }
+  };
 
-  function makeAreas(ui, opts) {
-    var radios = makeRadios(ui, opts, "ui-areas", "ui-area", false);
-    radios.el.querySelectorAll(".ui-area").forEach(function (b) {
-      b.insertAdjacentHTML("afterbegin", areaDrawing(b.dataset.value));
+  function makeCards(ui, opts) {
+    var radios = makeRadios(ui, opts, "ui-cards", "ui-card", false);
+    radios.el.style.setProperty("--n", opts.length);
+    radios.el.querySelectorAll(".ui-card").forEach(function (b) {
+      b.insertAdjacentHTML("afterbegin", '<svg class="ui-card-pic" viewBox="0 0 300 200" aria-hidden="true"><g>' +
+        ((CARD_PICS[ui.key] || {})[b.dataset.value] || "") + "</g></svg>");
     });
-    var set = radios.set;
-    radios.set = function (v) {
-      document.getElementById("areaHint").textContent = areaManual
-        ? "En MF enfocas tú: el área se usará al volver a AF."
-        : AREA_HINTS[v] || "";
-      return set(v);
-    };
     return radios;
   }
 
-  // El dibujo de "Punto flexible" muestra dónde está el punto ahora
-  var areaManual = false;
-  function updateAreaCards(point, manual) {
-    var ui = document.getElementById("areaSelect")._ui;
-    if (areaManual !== manual) {
-      areaManual = manual;
-      if (ui && ui.comp && !ui.holding()) ui.comp.set(ui.sel.value);
-    }
-    var g = document.querySelector('.ui-area[data-value="flex-spot"] g');
-    // "x,y" en la escala de la cámara: de -1000 a 1000 desde el centro
+  // El dibujo de "Punto flexible" muestra dónde está el punto ahora: "x,y" de -1000 a 1000 desde el centro
+  function updateFlexPoint(point) {
+    var g = document.querySelector('.ui-card[data-value="flex-spot"] g');
     var p = String(point || "").split(",").map(Number);
     if (!g || p.length !== 2 || isNaN(p[0]) || isNaN(p[1])) return;
-    var x = Math.max(AREA_W / 2, Math.min(300 - AREA_W / 2, 150 + p[0] * 0.15)) - 150;
-    var y = Math.max(AREA_H / 2, Math.min(200 - AREA_H / 2, 100 + p[1] * 0.1)) - 100;
+    var maxX = (300 - AREA_W) / 2, maxY = (200 - AREA_H) / 2;
+    var x = Math.max(-maxX, Math.min(maxX, p[0] * 0.15));
+    var y = Math.max(-maxY, Math.min(maxY, p[1] * 0.1));
     g.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ")");
   }
 
-  // Fila con scroll horizontal (snap, sin barra) y degradado en los bordes cuando hay más contenido
   function makeChips(ui, opts) {
-    var wrap = document.createElement("div");
-    wrap.className = "ui-chips-wrap";
-    var radios = makeRadios(ui, opts, "ui-chips", "ui-chip", false);
-    var scroller = radios.el;
-    wrap.appendChild(scroller);
-    function edges() {
-      wrap.classList.toggle("can-left", scroller.scrollLeft > 2);
-      wrap.classList.toggle("can-right", scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2);
-    }
-    scroller.addEventListener("scroll", edges, { passive: true });
-    if (window.ResizeObserver) {
-      ui.ro = new ResizeObserver(edges);
-      ui.ro.observe(scroller);
-    }
-    return {
-      el: wrap,
-      set: function (v) {
-        var b = radios.set(v);
-        if (b && scroller.clientWidth) {
-          var left = b.offsetLeft;
-          if (left < scroller.scrollLeft || left + b.offsetWidth > scroller.scrollLeft + scroller.clientWidth) {
-            var target = left - (scroller.clientWidth - b.offsetWidth) / 2;
-            if (scroller.scrollTo) scroller.scrollTo({ left: target, behavior: reduceMotion ? "auto" : "smooth" });
-            else scroller.scrollLeft = target;
-          }
-        }
-        edges();
-      }
-    };
+    return makeRadios(ui, opts, "ui-chips", "ui-chip", false);
   }
 
   // Segmentado con las opciones destacadas (data-lead) y el resto como chips debajo; una sola selección
@@ -1000,7 +1152,6 @@
       labelId: label.id,
       sig: "",
       comp: null,
-      ro: null,
       active: false,
       activeAt: 0,
       holdUntil: 0,
@@ -1042,16 +1193,12 @@
       var pref = sel.dataset.ui;
       if (!opts.length) return "empty";
       if (pref === "slider" && opts.length >= 2) return "slider";
-      if (pref === "areas") return "areas";
+      if (pref === "cards" && CARD_PICS[ui.key]) return "cards";
       if (pref === "segmented" && opts.length <= SEG_MAX) return "segmented";
       return sel.dataset.lead ? "split" : "chips";
     }
 
     function build(kind, opts) {
-      if (ui.ro) {
-        ui.ro.disconnect();
-        ui.ro = null;
-      }
       wrap.textContent = "";
       wrap.dataset.kind = kind;
       ui.comp = null;
@@ -1064,7 +1211,7 @@
       }
       if (kind === "slider") ui.comp = makeSlider(ui, opts);
       else if (kind === "segmented") ui.comp = makeSegmented(ui, opts);
-      else if (kind === "areas") ui.comp = makeAreas(ui, opts);
+      else if (kind === "cards") ui.comp = makeCards(ui, opts);
       else if (kind === "split") {
         var lead = sel.dataset.lead.split(",");
         var first = lead.map(function (v) {
@@ -1074,6 +1221,16 @@
         ui.comp = !first.length ? makeChips(ui, opts) : (!rest.length ? makeSegmented(ui, first) : makeSplit(ui, first, rest));
       } else ui.comp = makeChips(ui, opts);
       wrap.appendChild(ui.comp.el);
+      var hint = document.createElement("p");
+      hint.className = "soft adv-hint";
+      wrap.appendChild(hint);
+      var paint = ui.comp.set;
+      ui.comp.set = function (v) {
+        paint(v);
+        var text = hintFor(ui.key, v);
+        if (hint.textContent !== text) hint.textContent = text;
+        hint.hidden = !text;
+      };
       ui.comp.set(sel.value);
     }
 
@@ -1117,15 +1274,6 @@
     else window.addEventListener("resize", sync);
   })();
 
-  // Los paneles ocultos no se miden: al mostrarlos se recoloca la opción activa de cada fila de chips
-  // (set() la centra con scroll) y se recalculan los degradados de los bordes. Sliders y segmentados no miden nada.
-  function repaintControls(panel) {
-    panel.querySelectorAll("select[data-ui]").forEach(function (sel) {
-      var ui = sel._ui;
-      if (ui && ui.comp && !ui.holding()) ui.comp.set(sel.value);
-    });
-  }
-
   // Panel de pestañas de icono (patrón tabs de WAI-ARIA, activación automática, roving tabindex).
   // Sirve para varios paneles independientes: cada uno con su raíz, su clave de localStorage y,
   // opcionalmente, un título (.tabs-title) y un callback al cambiar de pestaña.
@@ -1141,7 +1289,6 @@
         document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
       });
       if (title) title.textContent = btn.getAttribute("aria-label");
-      repaintControls(document.getElementById(btn.getAttribute("aria-controls")));
       if (focus) btn.focus();
       try { localStorage.setItem(storageKey, btn.dataset.tab); } catch (e) {}
       if (onSelect) onSelect(btn);
