@@ -55,6 +55,12 @@ public class CameraController {
         void onCameraEvent(String summary);
     }
 
+    // Reabrir la camara sobre la misma superficie falla (el overlay anterior no se libera): hay que recrearla.
+    // Se llama desde el hilo principal; al mostrarla de nuevo, surfaceCreated arranca el visor.
+    public interface SurfaceHost {
+        void setPreviewSurfaceVisible(boolean visible);
+    }
+
     private static final String TAG = "A6000Remote";
     private static final int LV_WIDTH = 640;
     private static final int LV_HEIGHT = 0;
@@ -67,6 +73,7 @@ public class CameraController {
     private final Context appContext;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private StatusListener listener;
+    private SurfaceHost surfaceHost;
 
     private CameraEx cameraEx;
     private Camera normalCam;
@@ -215,6 +222,14 @@ public class CameraController {
 
     public boolean isShooting() {
         return shooting || mediaBusy;
+    }
+
+    public void setSurfaceHost(SurfaceHost h) {
+        surfaceHost = h;
+    }
+
+    private void showSurface(boolean visible) {
+        if (surfaceHost != null) surfaceHost.setPreviewSurfaceVisible(visible);
     }
 
     public void setStatusListener(StatusListener l) {
@@ -371,9 +386,8 @@ public class CameraController {
             }
             if (restartAttempts == RESTART_MAX_ATTEMPTS) {
                 restartAttempts = 0;
-                // Ultimo recurso: liberar y reabrir la camara conservando el holder y la serie de timelapse
-                SurfaceHolder holder = currentHolder;
-                if (holder == null) return;
+                // Ultimo recurso: liberar y reabrir la camara conservando la serie de timelapse
+                if (currentHolder == null) return;
                 Log.w(TAG, "restartPreview: reabriendo la camara");
                 synchronized (CameraController.this) {
                     stopPreview();
@@ -386,14 +400,21 @@ public class CameraController {
                         cameraEx = null;
                         normalCam = null;
                     }
+                    showSurface(false);
                     openCamera();
-                    startPreview(holder);
                 }
-                if (previewRunning) {
-                    notifyEvent("Visor recuperado");
-                } else {
-                    notifyEvent("Visor: no se pudo recuperar");
-                }
+                mainHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        showSurface(true);
+                    }
+                }, 300L);
+                mainHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        notifyEvent(previewRunning ? "Visor recuperado" : "Visor: no se pudo recuperar");
+                    }
+                }, 2500L);
                 return;
             }
             restartPreviewAfterShot();
@@ -1900,14 +1921,23 @@ public class CameraController {
         runOnMainSync(new Runnable() {
             @Override
             public void run() {
+                if (savedHolder != null) showSurface(false);
                 openCamera();
-                if (savedHolder != null) {
-                    startPreview(savedHolder);
-                }
             }
         });
-        if (savedHolder != null && !liveSeqRunning) {
-            try { Thread.sleep(320L); } catch (InterruptedException ignored) {}
+        if (savedHolder == null) return;
+        try { Thread.sleep(200L); } catch (InterruptedException ignored) {}
+        runOnMainSync(new Runnable() {
+            @Override
+            public void run() {
+                showSurface(true);
+            }
+        });
+        long deadline = System.currentTimeMillis() + 2500L;
+        while (!liveSeqRunning && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(50L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        if (!liveSeqRunning) {
             runOnMainSync(new Runnable() {
                 @Override
                 public void run() {

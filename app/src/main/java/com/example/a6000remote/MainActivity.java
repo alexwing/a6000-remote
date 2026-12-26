@@ -18,6 +18,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -33,10 +34,12 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 
-public class MainActivity extends Activity implements SurfaceHolder.Callback, CameraController.StatusListener {
+public class MainActivity extends Activity implements SurfaceHolder.Callback,
+        CameraController.StatusListener, CameraController.SurfaceHost {
     private static final String TAG = "A6000Remote";
 
     private DisplayManager displayManager;
+    private SurfaceView surfaceView;
     private SurfaceHolder surfaceHolder;
     private CameraController controller;
     private RemoteServer server;
@@ -71,6 +74,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
 
         controller = new CameraController(this);
         controller.setStatusListener(this);
+        controller.setSurfaceHost(this);
         server = new RemoteServer(this, controller);
         wifiManager = (WifiManager) getSystemService(Context.WIFI_SERVICE);
         wifiReceiver = new BroadcastReceiver() {
@@ -83,7 +87,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(11, 17, 28));
 
-        SurfaceView surfaceView = new SurfaceView(this);
+        surfaceView = new SurfaceView(this);
         surfaceHolder = surfaceView.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
         surfaceHolder.addCallback(this);
@@ -241,6 +245,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+    }
+
+    @Override
+    public void setPreviewSurfaceVisible(boolean visible) {
+        surfaceView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
     }
 
     @Override
