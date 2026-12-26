@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
 import android.text.format.Formatter;
+import android.util.Log;
 import android.util.Pair;
 import android.view.SurfaceHolder;
 import com.github.ma1co.openmemories.framework.DeviceInfo;
@@ -35,13 +36,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -50,6 +55,7 @@ public class CameraController {
         void onCameraEvent(String summary);
     }
 
+    private static final String TAG = "A6000Remote";
     private static final int LV_WIDTH = 640;
     private static final int LV_HEIGHT = 0;
     private static final int LV_FORMAT_JPEG = 256;
@@ -76,6 +82,7 @@ public class CameraController {
     private long framesCaptured = 0;
     private String previewError = "";
 
+    private final Object shootLock = new Object();
     private volatile boolean shooting = false;
     private volatile boolean mediaBusy = false;
     private volatile String lastShotTime = "";
@@ -94,6 +101,34 @@ public class CameraController {
     private JSONObject cachedSupJson;
     private long metaCacheAtMs = 0;
 
+    // Resultado real del ultimo AF (callback de Camera.autoFocus)
+    private volatile long afSeq = 0;
+    private volatile boolean lastAfKnown = false;
+    private volatile boolean lastAfOk = false;
+    private volatile long lastAfTimeMs = 0;
+    private volatile String lastAfError = "";
+
+    // Enfoque tactil y lupa
+    private String savedFocusArea;
+    private volatile float lastTouchX = 0.5f;
+    private volatile float lastTouchY = 0.5f;
+    private volatile String lastFocusPoint = "";
+    private volatile String lastFocusRects = "";
+    private volatile boolean magOn = false;
+    private volatile int magRatio = 100;
+    private volatile long magSeq = 0;
+    private volatile String lastMagInfo = "";
+
+    // Histograma del preview (ultimo AnalizedData)
+    private volatile short[] histY;
+    private volatile short[] histR;
+    private volatile short[] histG;
+    private volatile short[] histB;
+    private volatile long histTimeMs = 0;
+    private volatile long histCount = 0;
+
+    private final Set<String> warnedKeys = new HashSet<String>();
+
     private volatile int powerZoomStatus = -1;
     private volatile int maxZoomSpeed = -1;
     private volatile int zoomOpticalPos = -1;
@@ -107,18 +142,27 @@ public class CameraController {
     private volatile int tlIntervalSec = 5;
     private volatile int tlTargetCount = 0;
     private volatile int tlDoneCount = 0;
+    private volatile int tlFailedCount = 0;
     private volatile long tlNextShotAtMs = 0;
 
     private final Runnable tlRunnable = new Runnable() {
         @Override
         public void run() {
             if (!tlActive) return;
-            triggerShoot(false);
-            tlDoneCount++;
-            if (tlTargetCount > 0 && tlDoneCount >= tlTargetCount) {
+            if (shooting) {
+                tlFailedCount++;
+                Log.w(TAG, "Timelapse: tick omitido, disparo anterior en curso");
+            } else if (triggerShoot(false).optBoolean("ok", false)) {
+                tlDoneCount++;
+            } else {
+                tlFailedCount++;
+                Log.w(TAG, "Timelapse: disparo rechazado");
+            }
+            // Los intentos fallidos tambien cuentan hacia el objetivo: la serie siempre termina
+            if (tlTargetCount > 0 && tlDoneCount + tlFailedCount >= tlTargetCount) {
                 tlActive = false;
                 tlNextShotAtMs = 0;
-                notifyEvent("Timelapse completado (" + tlDoneCount + ")");
+                notifyEvent("Timelapse completado (" + tlDoneCount + (tlFailedCount > 0 ? ", " + tlFailedCount + " fallidas" : "") + ")");
                 return;
             }
             long delayMs = tlIntervalSec * 1000L;
@@ -242,6 +286,7 @@ public class CameraController {
                     }
                 });
                 metaCacheAtMs = 0;
+                registerExtraListeners();
             } else {
                 normalCam = Camera.open();
             }
@@ -304,9 +349,62 @@ public class CameraController {
                 startLiveViewSequence();
             }
             previewError = "";
+            restartAttempts = 0;
         } catch (Throwable t) {
             previewError = "Restart: " + t.toString();
+            previewRunning = false;
+            Log.w(TAG, "restartPreview intento " + restartAttempts + ": " + t);
+            scheduleRestartRetry();
         }
+    }
+
+    // Si el visor no arranca tras un disparo (camara aun ocupada), se reintenta; como ultimo recurso se reabre la camara
+    private int restartAttempts = 0;
+    private static final int RESTART_MAX_ATTEMPTS = 6;
+
+    private final Runnable restartRetryRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (shooting || mediaBusy) {
+                restartAttempts = 0;
+                return;
+            }
+            if (restartAttempts == RESTART_MAX_ATTEMPTS) {
+                restartAttempts = 0;
+                // Ultimo recurso: liberar y reabrir la camara conservando el holder y la serie de timelapse
+                SurfaceHolder holder = currentHolder;
+                if (holder == null) return;
+                Log.w(TAG, "restartPreview: reabriendo la camara");
+                synchronized (CameraController.this) {
+                    stopPreview();
+                    if (cameraEx != null) {
+                        try { cameraEx.setPreviewAnalizeListener(null); } catch (Throwable ignored) {}
+                        try { cameraEx.setPreviewMagnificationListener(null); } catch (Throwable ignored) {}
+                        try { cameraEx.setFocusAreaListener(null); } catch (Throwable ignored) {}
+                        magOn = false;
+                        try { cameraEx.release(); } catch (Throwable ignored) {}
+                        cameraEx = null;
+                        normalCam = null;
+                    }
+                    openCamera();
+                    startPreview(holder);
+                }
+                if (previewRunning) {
+                    notifyEvent("Visor recuperado");
+                } else {
+                    notifyEvent("Visor: no se pudo recuperar");
+                }
+                return;
+            }
+            restartPreviewAfterShot();
+        }
+    };
+
+    private void scheduleRestartRetry() {
+        mainHandler.removeCallbacks(restartRetryRunnable);
+        if (restartAttempts >= RESTART_MAX_ATTEMPTS) return;
+        restartAttempts++;
+        mainHandler.postDelayed(restartRetryRunnable, 350L * restartAttempts);
     }
 
     private void stopLiveViewSequence() {
@@ -333,6 +431,10 @@ public class CameraController {
         if (cameraEx != null) {
             try { cameraEx.setPowerZoomListener(null); } catch (Throwable ignored) {}
             try { cameraEx.setZoomChangeListener(null); } catch (Throwable ignored) {}
+            try { cameraEx.setPreviewAnalizeListener(null); } catch (Throwable ignored) {}
+            try { cameraEx.setPreviewMagnificationListener(null); } catch (Throwable ignored) {}
+            try { cameraEx.setFocusAreaListener(null); } catch (Throwable ignored) {}
+            magOn = false;
             try { cameraEx.release(); } catch (Throwable ignored) {}
             cameraEx = null;
             normalCam = null;
@@ -402,6 +504,145 @@ public class CameraController {
         }
     }
 
+    private void warnOnce(String key, Throwable t) {
+        synchronized (warnedKeys) {
+            if (!warnedKeys.add(key)) return;
+        }
+        Log.w(TAG, key + ": " + t);
+    }
+
+    // Listeners de las funciones extra (histograma, lupa, area de enfoque): un fallo no impide abrir la camara
+    private void registerExtraListeners() {
+        try {
+            cameraEx.setPreviewAnalizeListener(new CameraEx.PreviewAnalizeListener() {
+                @Override
+                public void onAnalizedData(CameraEx.AnalizedData data, CameraEx cam) {
+                    try {
+                        if (data == null || data.hist == null) return;
+                        histY = copyShorts(data.hist.Y);
+                        histR = copyShorts(data.hist.R);
+                        histG = copyShorts(data.hist.G);
+                        histB = copyShorts(data.hist.B);
+                        histTimeMs = System.currentTimeMillis();
+                        histCount++;
+                    } catch (Throwable t) {
+                        warnOnce("hist listener", t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "setPreviewAnalizeListener: " + t);
+        }
+        try {
+            cameraEx.setPreviewMagnificationListener(new CameraEx.PreviewMagnificationListener() {
+                @Override
+                public void onChanged(boolean enabled, int ratio, int unused, Pair pos, CameraEx cam) {
+                    lastMagInfo = "changed enabled=" + enabled + " ratio=" + ratio + " arg3=" + unused + " pos=" + pairStr(pos);
+                    // arg3 es el ratio pedido (100/200); ratio es la ampliacion real aplicada
+                    magOn = enabled;
+                    magRatio = enabled && unused > 0 ? unused : 100;
+                    magSeq++;
+                }
+
+                @Override
+                public void onInfoUpdated(boolean enabled, Pair pos, CameraEx cam) {
+                    lastMagInfo = "info enabled=" + enabled + " pos=" + pairStr(pos);
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "setPreviewMagnificationListener: " + t);
+        }
+        try {
+            cameraEx.setFocusAreaListener(new CameraEx.FocusAreaListener() {
+                @Override
+                public void onChanged(CameraEx.FocusAreaInfos infos, CameraEx cam) {
+                    try {
+                        if (infos == null) return;
+                        StringBuilder sb = new StringBuilder(safeStr(infos.focusAreaMode));
+                        if (infos.rectInfos != null) {
+                            for (int i = 0; i < infos.rectInfos.length; i++) {
+                                CameraEx.FocusAreaRectInfo ri = infos.rectInfos[i];
+                                if (ri == null || !ri.enable || ri.rect == null) continue;
+                                sb.append(" [").append(ri.rect.left).append(",").append(ri.rect.top)
+                                        .append(",").append(ri.rect.right).append(",").append(ri.rect.bottom).append("]");
+                            }
+                        }
+                        lastFocusRects = sb.toString();
+                    } catch (Throwable t) {
+                        warnOnce("focusarea listener", t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "setFocusAreaListener: " + t);
+        }
+    }
+
+    private static String pairStr(Pair p) {
+        return p == null ? "null" : p.first + "," + p.second;
+    }
+
+    private static short[] copyShorts(short[] src) {
+        return src != null ? (short[]) src.clone() : null;
+    }
+
+    private void recordAf(boolean success) {
+        lastAfOk = success;
+        lastAfTimeMs = System.currentTimeMillis();
+        lastAfKnown = true;
+        afSeq++;
+    }
+
+    private final Camera.AutoFocusCallback afCallback = new Camera.AutoFocusCallback() {
+        @Override
+        public void onAutoFocus(boolean success, Camera camera) {
+            recordAf(success);
+        }
+    };
+
+    // Lanza el AF en el hilo principal y espera (hasta waitMs) al callback para devolver el resultado real
+    private void runAutoFocusAndWait(JSONObject res, int waitMs) throws Exception {
+        final long seq = afSeq;
+        lastAfError = "";
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            // Boton fisico (hilo principal): el callback llega a este mismo hilo, asi que no se puede esperar aqui
+            try {
+                if (normalCam != null) {
+                    try { normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
+                    normalCam.autoFocus(afCallback);
+                }
+            } catch (Throwable t) {
+                lastAfError = t.toString();
+                Log.w(TAG, "autoFocus: " + t);
+            }
+            res.put("afDone", false);
+            return;
+        }
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (normalCam != null) {
+                        // Un AF ya bloqueado no vuelve a llamar al callback: se cancela antes
+                        try { normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
+                        normalCam.autoFocus(afCallback);
+                    }
+                } catch (Throwable t) {
+                    lastAfError = t.toString();
+                    Log.w(TAG, "autoFocus: " + t);
+                }
+            }
+        });
+        long deadline = System.currentTimeMillis() + waitMs;
+        while (afSeq == seq && lastAfError.length() == 0 && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(30L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        boolean done = afSeq != seq;
+        res.put("afDone", done);
+        if (done) res.put("focused", lastAfOk);
+        if (lastAfError.length() > 0) res.put("afError", lastAfError);
+    }
+
     public JSONObject triggerAutoFocus(final boolean cancel) {
         final JSONObject res = new JSONObject();
         try {
@@ -410,22 +651,199 @@ public class CameraController {
                 res.put("error", "Camara no abierta");
                 return res;
             }
-            mainHandler.post(new Runnable() {
+            if (cancel) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (normalCam != null) normalCam.cancelAutoFocus();
+                        } catch (Throwable ignored) {}
+                    }
+                });
+                res.put("ok", true);
+                notifyEvent("AF cancelado");
+                return res;
+            }
+            runAutoFocusAndWait(res, 3000);
+            res.put("ok", true);
+            if (res.optBoolean("afDone", false)) {
+                res.put("message", res.optBoolean("focused", false) ? "AF: enfocado" : "AF: sin enfoque");
+            } else {
+                res.put("message", "AF disparado (sin respuesta aun)");
+            }
+            notifyEvent(res.optString("message"));
+        } catch (Throwable t) {
+            try {
+                res.put("ok", false);
+                res.put("error", t.toString());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private static final int FOCUS_COORD_MIN = -1000;
+    private static final int FOCUS_COORD_MAX = 1000;
+
+    private static int toFocusCoord(float n) {
+        float c = Math.max(0f, Math.min(1f, n));
+        return FOCUS_COORD_MIN + Math.round(c * (FOCUS_COORD_MAX - FOCUS_COORD_MIN));
+    }
+
+    // Enfoque tactil: x,y normalizados 0..1 sobre la imagen visible. restore=true devuelve el focusAreaMode previo.
+    public JSONObject touchAf(float nx, float ny, boolean restore) {
+        JSONObject res = new JSONObject();
+        try {
+            if (normalCam == null || cameraEx == null) {
+                res.put("ok", false);
+                res.put("error", "Enfoque tactil solo disponible en camara Sony");
+                return res;
+            }
+            if (restore) {
+                synchronized (this) {
+                    String prev = savedFocusArea;
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try { if (normalCam != null) normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
+                        }
+                    });
+                    if (prev == null) {
+                        res.put("ok", true);
+                        res.put("message", "AF normal: nada que restaurar");
+                        return res;
+                    }
+                    Camera.Parameters params = normalCam.getParameters();
+                    CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
+                    mod.setFocusAreaMode(prev);
+                    normalCam.setParameters(params);
+                    savedFocusArea = null;
+                    metaCacheAtMs = 0;
+                    res.put("ok", true);
+                    res.put("restored", prev);
+                    res.put("message", "AF normal: " + prev);
+                }
+                return res;
+            }
+            int px = toFocusCoord(nx);
+            int py = toFocusCoord(ny);
+            synchronized (this) {
+                Camera.Parameters params = normalCam.getParameters();
+                CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
+                String cur = mod.getFocusAreaMode();
+                if (!"flex-spot".equals(cur) && savedFocusArea == null) savedFocusArea = cur;
+                mod.setFocusAreaMode("flex-spot");
+                mod.setFocusPoint(px, py);
+                normalCam.setParameters(params);
+                metaCacheAtMs = 0;
+                lastTouchX = nx;
+                lastTouchY = ny;
+                try {
+                    Pair fp = cameraEx.createParametersModifier(normalCam.getParameters()).getFocusPoint();
+                    lastFocusPoint = pairStr(fp);
+                } catch (Throwable t) {
+                    warnOnce("getFocusPoint", t);
+                }
+            }
+            res.put("set", px + "," + py);
+            res.put("readback", lastFocusPoint);
+            runAutoFocusAndWait(res, 3000);
+            res.put("ok", true);
+            res.put("message", res.optBoolean("afDone", false)
+                    ? (res.optBoolean("focused", false) ? "AF tactil: enfocado" : "AF tactil: sin enfoque")
+                    : "AF tactil lanzado (sin respuesta aun)");
+            notifyEvent(res.optString("message"));
+        } catch (Throwable t) {
+            Log.w(TAG, "touchAf: " + t);
+            try {
+                res.put("ok", false);
+                res.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    // Lupa de enfoque: on=true activa a ratio (100/200) centrada en x,y; on=false vuelve a 100
+    public JSONObject setMagnify(final boolean on, final int ratio, float nx, float ny) {
+        JSONObject res = new JSONObject();
+        try {
+            if (cameraEx == null) {
+                res.put("ok", false);
+                res.put("error", "Lupa solo disponible en camara Sony");
+                return res;
+            }
+            final long seq = magSeq;
+            final Pair<Integer, Integer> pos = new Pair<Integer, Integer>(
+                    Integer.valueOf(toFocusCoord(nx)), Integer.valueOf(toFocusCoord(ny)));
+            Throwable err = runOnMainSync(new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        if (normalCam == null) return;
-                        if (cancel) {
-                            normalCam.cancelAutoFocus();
-                        } else {
-                            normalCam.autoFocus(null);
-                        }
-                    } catch (Throwable ignored) {}
+                    if (cameraEx == null) return;
+                    if (on) {
+                        cameraEx.setPreviewMagnification(ratio, pos);
+                    } else {
+                        cameraEx.stopPreviewMagnification();
+                    }
                 }
             });
+            if (err != null) throw err;
+            // El firmware confirma por listener; sin AF manual ignora la peticion en silencio
+            long deadline = System.currentTimeMillis() + 900L;
+            while (magSeq == seq && System.currentTimeMillis() < deadline) {
+                try { Thread.sleep(30L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+            }
+            if (on && !magOn) {
+                res.put("ok", false);
+                res.put("error", "La lupa solo se activa en enfoque manual (MF)");
+                return res;
+            }
+            if (!on) {
+                magOn = false;
+                magRatio = 100;
+            }
             res.put("ok", true);
-            notifyEvent(cancel ? "AF cancelado" : "AF disparado");
+            res.put("on", magOn);
+            res.put("ratio", magRatio);
+            res.put("message", on ? "Lupa " + ratio + "%" : "Lupa desactivada");
+            notifyEvent(res.optString("message"));
         } catch (Throwable t) {
+            Log.w(TAG, "setMagnify: " + t);
+            try {
+                res.put("ok", false);
+                res.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private static JSONArray reduceHist(short[] src, int bins) {
+        if (src == null || src.length == 0) return null;
+        long[] acc = new long[bins];
+        for (int i = 0; i < src.length; i++) {
+            acc[(int) ((long) i * bins / src.length)] += (src[i] & 0xFFFF);
+        }
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < bins; i++) arr.put(acc[i]);
+        return arr;
+    }
+
+    public JSONObject getHistogram() {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", true);
+            res.put("available", histTimeMs > 0);
+            res.put("count", histCount);
+            res.put("ageMs", histTimeMs > 0 ? System.currentTimeMillis() - histTimeMs : -1);
+            JSONArray y = reduceHist(histY, 64);
+            JSONArray r = reduceHist(histR, 64);
+            JSONArray g = reduceHist(histG, 64);
+            JSONArray b = reduceHist(histB, 64);
+            if (y != null) res.put("y", y);
+            if (r != null) res.put("r", r);
+            if (g != null) res.put("g", g);
+            if (b != null) res.put("b", b);
+            res.put("srcLen", histY != null ? histY.length : 0);
+        } catch (Throwable t) {
+            warnOnce("getHistogram", t);
             try {
                 res.put("ok", false);
                 res.put("error", t.toString());
@@ -442,15 +860,37 @@ public class CameraController {
                 res.put("error", "Camara no abierta");
                 return res;
             }
+            synchronized (shootLock) {
+                if (shooting) {
+                    res.put("ok", false);
+                    res.put("error", "Disparo en curso");
+                    return res;
+                }
+                shooting = true;
+            }
+            // Cubre la fase de AF: takePictureNow rearma este timeout al disparar de verdad
+            mainHandler.removeCallbacks(shotTimeoutRunnable);
+            mainHandler.postDelayed(shotTimeoutRunnable, 10000L);
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
-                    if (normalCam == null) return;
+                    if (normalCam == null) {
+                        mainHandler.removeCallbacks(shotTimeoutRunnable);
+                        shooting = false;
+                        return;
+                    }
                     try {
+                        // El firmware puede exigir la lupa apagada para disparar
+                        if (magOn && cameraEx != null) {
+                            try { cameraEx.stopPreviewMagnification(); } catch (Throwable t) { warnOnce("stopMagnify", t); }
+                            magOn = false;
+                            magRatio = 100;
+                        }
                         if (withAf) {
                             normalCam.autoFocus(new Camera.AutoFocusCallback() {
                                 @Override
                                 public void onAutoFocus(boolean success, Camera camera) {
+                                    recordAf(success);
                                     takePictureNow();
                                 }
                             });
@@ -458,6 +898,8 @@ public class CameraController {
                             takePictureNow();
                         }
                     } catch (Throwable t) {
+                        Log.w(TAG, "triggerShoot: " + t);
+                        mainHandler.removeCallbacks(shotTimeoutRunnable);
                         lastShotStatus = "Err: " + t.getMessage();
                         shooting = false;
                         notifyEvent(lastShotStatus);
@@ -488,6 +930,7 @@ public class CameraController {
             }
             normalCam.takePicture(null, null, null);
             if (cameraEx == null) {
+                mainHandler.removeCallbacks(shotTimeoutRunnable);
                 shooting = false;
                 totalShots++;
                 lastShotStatus = "OK";
@@ -562,10 +1005,6 @@ public class CameraController {
             return e;
         }
         return err[0];
-    }
-
-    public JSONObject controlZoom(final String dir, final int durationMs) {
-        return controlZoom(dir, durationMs, 0, 50);
     }
 
     public JSONObject controlZoom(final String dir, final int durationMs, final int rawSpeed, final int speedPct) {
@@ -738,7 +1177,11 @@ public class CameraController {
             } else if ("colorMode".equals(key)) {
                 if (mod == null) throw new IllegalStateException("ColorMode requiere CameraEx");
                 mod.setColorMode(value);
-            } else {
+            } else if ("flashMode".equals(key)) {
+                params.setFlashMode(value);
+            } else if ("sceneMode".equals(key)) {
+                params.setSceneMode(value);
+            } else if (!applyModifierSetting(mod, key, value)) {
                 res.put("ok", false);
                 res.put("error", "Ajuste desconocido: " + key);
                 return res;
@@ -757,6 +1200,202 @@ public class CameraController {
         return res;
     }
 
+    // Ajustes extra que solo expone ParametersModifier; false si la clave no es una de ellas
+    private static boolean applyModifierSetting(CameraEx.ParametersModifier mod, String key, String value) {
+        if (!("pictureEffect".equals(key) || "dro".equals(key) || "hdr".equals(key)
+                || "meteringMode".equals(key) || "storageFormat".equals(key)
+                || "focusAreaMode".equals(key) || "afMode".equals(key)
+                || "burstSpeed".equals(key) || "bracketMode".equals(key)
+                || "bracketCount".equals(key) || "bracketStep".equals(key)
+                || "aspectRatio".equals(key) || "imageSize".equals(key))) {
+            return false;
+        }
+        if (mod == null) throw new IllegalStateException(key + " requiere CameraEx");
+        if ("pictureEffect".equals(key)) mod.setPictureEffect(value);
+        else if ("dro".equals(key)) mod.setDROMode(value);
+        else if ("hdr".equals(key)) mod.setHDRMode(value);
+        else if ("meteringMode".equals(key)) mod.setMeteringMode(value);
+        else if ("storageFormat".equals(key)) mod.setPictureStorageFormat(value);
+        else if ("focusAreaMode".equals(key)) mod.setFocusAreaMode(value);
+        else if ("afMode".equals(key)) mod.setAutoFocusMode(value);
+        else if ("burstSpeed".equals(key)) mod.setBurstDriveSpeed(value);
+        else if ("bracketMode".equals(key)) mod.setBracketMode(value);
+        else if ("bracketCount".equals(key)) mod.setNumOfBracketPicture(Integer.parseInt(value));
+        else if ("bracketStep".equals(key)) mod.setExposureBracketPeriod(Integer.parseInt(value));
+        else if ("aspectRatio".equals(key)) mod.setImageAspectRatio(value);
+        else mod.setImageSize(value);
+        return true;
+    }
+
+    // Cada lectura nueva va en su propio try: si el firmware falla en una, el resto del status sigue
+    private void putSupportedExtras(JSONObject sup, Camera.Parameters p, CameraEx camEx) {
+        try { sup.put("flashMode", toJsonArray(p.getSupportedFlashModes())); } catch (Throwable t) { warnOnce("sup flashMode", t); }
+        try { sup.put("sceneMode", toJsonArray(p.getSupportedSceneModes())); } catch (Throwable t) { warnOnce("sup sceneMode", t); }
+        if (camEx == null) return;
+        CameraEx.ParametersModifier m;
+        try {
+            m = camEx.createParametersModifier(p);
+        } catch (Throwable t) {
+            warnOnce("sup modifier", t);
+            return;
+        }
+        try { sup.put("pictureEffect", toJsonArray(m.getSupportedPictureEffects())); } catch (Throwable t) { warnOnce("sup pictureEffect", t); }
+        try { sup.put("dro", toJsonArray(m.getSupportedDROModes())); } catch (Throwable t) { warnOnce("sup dro", t); }
+        try { sup.put("hdr", toJsonArray(m.getSupportedHDRModes())); } catch (Throwable t) { warnOnce("sup hdr", t); }
+        try { sup.put("meteringMode", toJsonArray(m.getSupportedMeteringModes())); } catch (Throwable t) { warnOnce("sup meteringMode", t); }
+        try { sup.put("storageFormat", toJsonArray(m.getSupportedPictureStorageFormats())); } catch (Throwable t) { warnOnce("sup storageFormat", t); }
+        try { sup.put("focusAreaMode", toJsonArray(m.getSupportedFocusAreaModes())); } catch (Throwable t) { warnOnce("sup focusAreaMode", t); }
+        try { sup.put("afMode", toJsonArray(m.getSupportedAutoFocusModes())); } catch (Throwable t) { warnOnce("sup afMode", t); }
+        try { sup.put("burstSpeed", toJsonArray(m.getSupportedBurstDriveSpeeds())); } catch (Throwable t) { warnOnce("sup burstSpeed", t); }
+        try { sup.put("bracketMode", toJsonArray(m.getSupportedBracketModes())); } catch (Throwable t) { warnOnce("sup bracketMode", t); }
+        try { sup.put("bracketCount", toJsonArray(m.getSupportedNumsOfBracketPicture())); } catch (Throwable t) { warnOnce("sup bracketCount", t); }
+        try { sup.put("bracketStep", toJsonArray(m.getSupportedExposureBracketPeriods())); } catch (Throwable t) { warnOnce("sup bracketStep", t); }
+        try { sup.put("aspectRatio", toJsonArray(m.getSupportedImageAspectRatios())); } catch (Throwable t) { warnOnce("sup aspectRatio", t); }
+        try { sup.put("imageSize", toJsonArray(m.getSupportedImageSizes())); } catch (Throwable t) { warnOnce("sup imageSize", t); }
+        try { sup.put("magnify", toJsonArray(m.getSupportedPreviewMagnification())); } catch (Throwable t) { warnOnce("sup magnify", t); }
+        try { sup.put("previewAnalize", m.isSupportedPreviewAnalize()); } catch (Throwable t) { warnOnce("sup previewAnalize", t); }
+    }
+
+    private void putExposureExtras(JSONObject exp, Camera.Parameters p, CameraEx.ParametersModifier m) {
+        try { exp.put("flashMode", safeStr(p.getFlashMode())); } catch (Throwable t) { warnOnce("exp flashMode", t); }
+        try { exp.put("pictureEffect", safeStr(m.getPictureEffect())); } catch (Throwable t) { warnOnce("exp pictureEffect", t); }
+        try { exp.put("dro", safeStr(m.getDROMode())); } catch (Throwable t) { warnOnce("exp dro", t); }
+        try { exp.put("hdr", safeStr(m.getHDRMode())); } catch (Throwable t) { warnOnce("exp hdr", t); }
+        try { exp.put("storageFormat", safeStr(m.getPictureStorageFormat())); } catch (Throwable t) { warnOnce("exp storageFormat", t); }
+        try { exp.put("afMode", safeStr(m.getAutoFocusMode())); } catch (Throwable t) { warnOnce("exp afMode", t); }
+        try { exp.put("burstSpeed", safeStr(m.getBurstDriveSpeed())); } catch (Throwable t) { warnOnce("exp burstSpeed", t); }
+        try { exp.put("bracketMode", safeStr(m.getBracketMode())); } catch (Throwable t) { warnOnce("exp bracketMode", t); }
+        try { exp.put("bracketCount", m.getNumOfBracketPicture()); } catch (Throwable t) { warnOnce("exp bracketCount", t); }
+        try { exp.put("bracketStep", m.getExposureBracketPeriod()); } catch (Throwable t) { warnOnce("exp bracketStep", t); }
+        try { exp.put("aspectRatio", safeStr(m.getImageAspectRatio())); } catch (Throwable t) { warnOnce("exp aspectRatio", t); }
+        try { exp.put("imageSize", safeStr(m.getImageSize())); } catch (Throwable t) { warnOnce("exp imageSize", t); }
+    }
+
+    // lastAf, enfoque tactil, lupa e histograma; nunca debe tumbar el status
+    private void putExtraStatus(JSONObject root) {
+        try {
+            JSONObject af = new JSONObject();
+            af.put("known", lastAfKnown);
+            af.put("ok", lastAfOk);
+            af.put("time", lastAfTimeMs);
+            af.put("ageMs", lastAfTimeMs > 0 ? System.currentTimeMillis() - lastAfTimeMs : -1);
+            root.put("lastAf", af);
+
+            JSONObject touch = new JSONObject();
+            touch.put("savedArea", savedFocusArea != null ? savedFocusArea : JSONObject.NULL);
+            touch.put("x", lastTouchX);
+            touch.put("y", lastTouchY);
+            touch.put("focusPoint", lastFocusPoint);
+            touch.put("rects", lastFocusRects);
+            root.put("touchAf", touch);
+
+            JSONObject mag = new JSONObject();
+            mag.put("on", magOn);
+            mag.put("ratio", magRatio);
+            mag.put("info", lastMagInfo);
+            root.put("magnify", mag);
+
+            JSONObject hist = new JSONObject();
+            hist.put("available", histTimeMs > 0 && (System.currentTimeMillis() - histTimeMs) < 5000L);
+            hist.put("count", histCount);
+            root.put("histogram", hist);
+        } catch (Throwable t) {
+            warnOnce("putExtraStatus", t);
+        }
+    }
+
+    // Mismo cerrojo (this) y mismo getParameters que applySetting
+    public synchronized JSONObject getCaps() {
+        JSONObject res = new JSONObject();
+        try {
+            if (normalCam == null) {
+                res.put("ok", false);
+                res.put("error", "Camara no abierta");
+                return res;
+            }
+            Camera.Parameters params = null;
+            try {
+                params = normalCam.getParameters();
+            } catch (Throwable t) {
+                Log.w(TAG, "getCaps getParameters: " + t);
+                res.put("parametersError", t.toString());
+            }
+            res.put("ok", true);
+
+            Object mod = null;
+            if (params != null && cameraEx != null) {
+                try {
+                    mod = cameraEx.createParametersModifier(params);
+                } catch (Throwable t) {
+                    res.put("modifierError", t.toString());
+                }
+            }
+            res.put("parameters", dumpSupported(params));
+            res.put("modifier", dumpSupported(mod));
+            try {
+                res.put("flatten", params != null ? params.flatten() : JSONObject.NULL);
+            } catch (Throwable t) {
+                res.put("flatten", "ERR: " + t);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "getCaps: " + t);
+            try {
+                res.put("ok", false);
+                res.put("error", t.toString());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    // Recorre por reflexion los getSupported*/isSupported*/is*Supported sin argumentos
+    private static JSONObject dumpSupported(Object target) {
+        JSONObject out = new JSONObject();
+        if (target == null) return out;
+        Method[] methods = target.getClass().getMethods();
+        for (int i = 0; i < methods.length; i++) {
+            Method m = methods[i];
+            String name = m.getName();
+            boolean wanted = name.startsWith("getSupported") || name.startsWith("isSupported")
+                    || (name.startsWith("is") && name.endsWith("Supported"));
+            if (!wanted || m.getParameterTypes().length != 0) continue;
+            try {
+                out.put(name, describeValue(m.invoke(target)));
+            } catch (Throwable t) {
+                Throwable c = (t instanceof InvocationTargetException && t.getCause() != null) ? t.getCause() : t;
+                try { out.put(name, "ERR: " + c); } catch (Exception ignored) {}
+            }
+        }
+        return out;
+    }
+
+    private static String describeValue(Object v) {
+        if (v == null) return "null";
+        if (v instanceof Camera.Size) {
+            Camera.Size s = (Camera.Size) v;
+            return s.width + "x" + s.height;
+        }
+        if (v instanceof int[]) return Arrays.toString((int[]) v);
+        if (v instanceof Object[]) {
+            Object[] a = (Object[]) v;
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < a.length; i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(describeValue(a[i]));
+            }
+            return sb.append("]").toString();
+        }
+        if (v instanceof List) {
+            List<?> l = (List<?>) v;
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < l.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(describeValue(l.get(i)));
+            }
+            return sb.append("]").toString();
+        }
+        return String.valueOf(v);
+    }
+
     public JSONObject startTimelapse(int intervalSec, int count) {
         JSONObject res = new JSONObject();
         try {
@@ -764,6 +1403,7 @@ public class CameraController {
             tlIntervalSec = Math.max(2, Math.min(3600, intervalSec));
             tlTargetCount = Math.max(0, count);
             tlDoneCount = 0;
+            tlFailedCount = 0;
             tlActive = true;
             tlNextShotAtMs = System.currentTimeMillis() + 300L;
             mainHandler.postDelayed(tlRunnable, 300L);
@@ -776,12 +1416,13 @@ public class CameraController {
     }
 
     public JSONObject stopTimelapse() {
+        boolean wasActive = tlActive;
         tlActive = false;
         tlNextShotAtMs = 0;
         mainHandler.removeCallbacks(tlRunnable);
         JSONObject res = new JSONObject();
         try { res.put("ok", true); } catch (Exception ignored) {}
-        notifyEvent("Timelapse detenido");
+        if (wasActive) notifyEvent("Timelapse detenido");
         return res;
     }
 
@@ -859,6 +1500,7 @@ public class CameraController {
             JSONObject tlObj = new JSONObject();
             tlObj.put("active", tlActive);
             tlObj.put("done", tlDoneCount);
+            tlObj.put("failed", tlFailedCount);
             tlObj.put("target", tlTargetCount);
             tlObj.put("intervalSec", tlIntervalSec);
             long rem = tlActive && tlNextShotAtMs > 0 ? Math.max(0, tlNextShotAtMs - System.currentTimeMillis()) : 0;
@@ -871,6 +1513,7 @@ public class CameraController {
             shotObj.put("lastTime", lastShotTime);
             shotObj.put("lastStatus", lastShotStatus);
             root.put("shot", shotObj);
+            putExtraStatus(root);
 
             long now = System.currentTimeMillis();
             boolean refreshMeta = (cachedLensJson == null || cachedSupJson == null || (now - metaCacheAtMs) > 10000L);
@@ -922,6 +1565,7 @@ public class CameraController {
                         JSONObject supObj = new JSONObject();
                         supObj.put("wb", toJsonArray(p.getSupportedWhiteBalance()));
                         supObj.put("focusMode", toJsonArray(p.getSupportedFocusModes()));
+                        putSupportedExtras(supObj, p, camEx);
                         if (camEx != null) {
                             CameraEx.ParametersModifier m = camEx.createParametersModifier(p);
                             supObj.put("iso", toJsonArray(m.getSupportedISOSensitivities()));
@@ -957,6 +1601,7 @@ public class CameraController {
                         expObj.put("colorMode", safeStr(m.getColorMode()));
                         expObj.put("focusArea", safeStr(m.getFocusAreaMode()));
                         expObj.put("meteringMode", safeStr(m.getMeteringMode()));
+                        putExposureExtras(expObj, p, m);
                     }
                 } catch (Throwable ignored) {}
             }
@@ -1212,10 +1857,21 @@ public class CameraController {
         }
     }
 
+    // Borrar o rotar libera la camara (releaseCamera), lo que cancelaria la serie
+    private JSONObject timelapseBusyError() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("ok", false);
+            out.put("error", "Timelapse en curso: detenlo antes de borrar o rotar");
+        } catch (Exception ignored) {}
+        return out;
+    }
+
     public JSONObject deletePhotos(final long[] ids) {
         JSONObject out = new JSONObject();
         JSONArray deleted = new JSONArray();
         JSONArray failed = new JSONArray();
+        if (tlActive) return timelapseBusyError();
         final SurfaceHolder savedHolder = currentHolder;
         final boolean isCam = DeviceInfo.getInstance().isCamera();
         mediaBusy = true;
@@ -1283,6 +1939,7 @@ public class CameraController {
 
     public JSONObject rotatePhoto(long id, int deg) {
         JSONObject out = new JSONObject();
+        if (tlActive) return timelapseBusyError();
         final SurfaceHolder savedHolder = currentHolder;
         mediaBusy = true;
         try {

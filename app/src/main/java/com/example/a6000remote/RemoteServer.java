@@ -1,15 +1,17 @@
 package com.example.a6000remote;
 
 import android.content.Context;
+import android.util.Log;
 import fi.iki.elonen.NanoHTTPD;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.Map;
 
 public class RemoteServer extends NanoHTTPD {
+    private static final String TAG = "A6000Remote";
     public static final int PORT = 8080;
 
     private final Context appContext;
@@ -28,6 +30,21 @@ public class RemoteServer extends NanoHTTPD {
         Map<String, String> parms = session.getParms();
 
         try {
+            if (isStateRoute(uri)) {
+                // Proteccion contra peticiones cruzadas desde otras webs (no es autenticacion):
+                // exige POST y una cabecera propia, que un formulario o <img> ajeno no puede enviar.
+                if (session.getMethod() != Method.POST) {
+                    Response r = jsonError(Response.Status.METHOD_NOT_ALLOWED, "Metodo no permitido: usa POST");
+                    r.addHeader("Allow", "POST");
+                    return r;
+                }
+                if (!"1".equals(session.getHeaders().get("x-a6000-remote"))) {
+                    return jsonError(Response.Status.FORBIDDEN, "Falta la cabecera X-A6000-Remote");
+                }
+                // Los parametros viajan en la query string y la web no envia cuerpo: no se llama a parseBody
+                // (en esta camara falla siempre porque no hay directorio temporal).
+            }
+
             if ("/".equals(uri) || "/index.html".equals(uri)) {
                 return serveAsset("web/index.html", "text/html; charset=utf-8");
             }
@@ -65,6 +82,10 @@ public class RemoteServer extends NanoHTTPD {
                 return jsonResponse(controller.buildStatusJson(PORT).toString());
             }
 
+            if ("/api/caps".equals(uri)) {
+                return jsonResponse(controller.getCaps().toString());
+            }
+
             if ("/api/shoot".equals(uri)) {
                 boolean af = "1".equals(parms.get("af")) || "true".equals(parms.get("af"));
                 return jsonResponse(controller.triggerShoot(af).toString());
@@ -73,6 +94,25 @@ public class RemoteServer extends NanoHTTPD {
             if ("/api/af".equals(uri)) {
                 boolean cancel = "1".equals(parms.get("cancel"));
                 return jsonResponse(controller.triggerAutoFocus(cancel).toString());
+            }
+
+            if ("/api/touchaf".equals(uri)) {
+                boolean restore = "1".equals(parms.get("restore"));
+                float x = parseFloat(parms.get("x"), 0.5f);
+                float y = parseFloat(parms.get("y"), 0.5f);
+                return jsonResponse(controller.touchAf(x, y, restore).toString());
+            }
+
+            if ("/api/magnify".equals(uri)) {
+                boolean on = "1".equals(parms.get("on"));
+                int ratio = parseInt(parms.get("ratio"), 200);
+                float x = parseFloat(parms.get("x"), 0.5f);
+                float y = parseFloat(parms.get("y"), 0.5f);
+                return jsonResponse(controller.setMagnify(on, ratio, x, y).toString());
+            }
+
+            if ("/api/histogram".equals(uri)) {
+                return jsonResponse(controller.getHistogram().toString());
             }
 
             if ("/api/zoom".equals(uri)) {
@@ -189,6 +229,26 @@ public class RemoteServer extends NanoHTTPD {
         }
     }
 
+    private static boolean isStateRoute(String uri) {
+        return "/api/shoot".equals(uri) || "/api/af".equals(uri) || "/api/zoom".equals(uri)
+                || "/api/touchaf".equals(uri) || "/api/magnify".equals(uri)
+                || "/api/aperture".equals(uri) || "/api/shutter".equals(uri)
+                || "/api/setting".equals(uri)
+                || "/api/timelapse/start".equals(uri) || "/api/timelapse/stop".equals(uri)
+                || "/api/photo/delete".equals(uri) || "/api/photo/rotate".equals(uri);
+    }
+
+    private Response jsonError(Response.Status status, String msg) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            o.put("error", msg);
+        } catch (Exception ignored) {}
+        Response r = new Response(status, "application/json; charset=utf-8", o.toString());
+        r.addHeader("Cache-Control", "no-store");
+        return r;
+    }
+
     private Response jsonResponse(String json) {
         Response r = new Response(Response.Status.OK, "application/json; charset=utf-8", json);
         r.addHeader("Cache-Control", "no-store");
@@ -198,6 +258,11 @@ public class RemoteServer extends NanoHTTPD {
     private static int parseInt(String s, int def) {
         if (s == null || s.length() == 0) return def;
         try { return Integer.parseInt(s); } catch (Exception e) { return def; }
+    }
+
+    private static float parseFloat(String s, float def) {
+        if (s == null || s.length() == 0) return def;
+        try { return Float.parseFloat(s); } catch (Exception e) { return def; }
     }
 
     private static long parseLong(String s, long def) {

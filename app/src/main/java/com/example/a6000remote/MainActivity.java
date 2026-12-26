@@ -11,7 +11,9 @@ import android.net.NetworkInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.PowerManager;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
@@ -32,6 +34,8 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 public class MainActivity extends Activity implements SurfaceHolder.Callback, CameraController.StatusListener {
+    private static final String TAG = "A6000Remote";
+
     private DisplayManager displayManager;
     private SurfaceHolder surfaceHolder;
     private CameraController controller;
@@ -47,6 +51,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
     private TextView eventView;
     private boolean surfaceReady = false;
     private volatile boolean adbRunning = false;
+    private volatile HandlerThread hudThread;
+    private volatile Handler hudHandler;
     private int noIpTicks = 0;
     private long lastWifiResetAtMs = 0;
 
@@ -198,13 +204,16 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
 
         uiHandler.removeCallbacks(refreshHudRunnable);
         uiHandler.post(refreshHudRunnable);
+        startHudThread();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         uiHandler.removeCallbacks(refreshHudRunnable);
+        stopHudThread();
         try { unregisterReceiver(wifiReceiver); } catch (Throwable ignored) {}
+        setAutoPowerOffMode(true);
 
         if (wifiLock != null && wifiLock.isHeld()) {
             try { wifiLock.release(); } catch (Throwable ignored) {}
@@ -247,11 +256,73 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
         }
     }
 
+    // Hilo de fondo: buildStatusJson hace IPC bloqueante (getParameters) y registerReceiver
+    private class HudPoll implements Runnable {
+        private final Handler handler;
+
+        HudPoll(Handler handler) {
+            this.handler = handler;
+        }
+
+        @Override
+        public void run() {
+            if (handler != hudHandler) return;
+            try {
+                final JSONObject st = controller.buildStatusJson(RemoteServer.PORT);
+                uiHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        paintStatus(st);
+                    }
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "HUD poll: " + t);
+            }
+            handler.postDelayed(this, 1000);
+        }
+    }
+
+    private void startHudThread() {
+        stopHudThread();
+        HandlerThread t = new HandlerThread("hud-status");
+        t.start();
+        hudThread = t;
+        hudHandler = new Handler(t.getLooper());
+        hudHandler.post(new HudPoll(hudHandler));
+    }
+
+    private void stopHudThread() {
+        Handler h = hudHandler;
+        HandlerThread t = hudThread;
+        hudHandler = null;
+        hudThread = null;
+        if (h != null) h.removeCallbacksAndMessages(null);
+        if (t != null) t.quit();
+    }
+
+    private void paintStatus(JSONObject st) {
+        try {
+            int bat = st.optInt("batteryPct", -1);
+            JSONObject exp = st.optJSONObject("exposure");
+            JSONObject tl = st.optJSONObject("timelapse");
+            StringBuilder sb = new StringBuilder();
+            if (exp != null) {
+                sb.append(exp.optString("aperture", "--")).append("  ")
+                  .append(exp.optString("shutter", "--")).append("  ISO ")
+                  .append(exp.optInt("iso", 0));
+            }
+            if (bat >= 0) sb.append("  |  Bat ").append(bat).append("%");
+            if (tl != null && tl.optBoolean("active")) {
+                sb.append("  |  TL ").append(tl.optInt("done")).append("/").append(tl.optInt("target"));
+            }
+            exposureView.setText(sb.toString());
+        } catch (Throwable ignored) {}
+    }
+
     private void updateHud() {
         try {
             String ip = controller.getWifiIp();
             String ssid = controller.getWifiSsid();
-            int bat = controller.getBatteryPct();
             if ("0.0.0.0".equals(ip)) {
                 noIpTicks++;
                 urlView.setText("Conectando Wi-Fi (" + noIpTicks + "s)" + (ssid.length() > 0 ? " " + ssid : "") + "...");
@@ -283,21 +354,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
                         + (ssid.length() > 0 ? "  (" + ssid + ")" : "")
                         + (adbRunning ? "  [ADB]" : ""));
             }
-
-            JSONObject st = controller.buildStatusJson(RemoteServer.PORT);
-            JSONObject exp = st.optJSONObject("exposure");
-            JSONObject tl = st.optJSONObject("timelapse");
-            StringBuilder sb = new StringBuilder();
-            if (exp != null) {
-                sb.append(exp.optString("aperture", "--")).append("  ")
-                  .append(exp.optString("shutter", "--")).append("  ISO ")
-                  .append(exp.optInt("iso", 0));
-            }
-            if (bat >= 0) sb.append("  |  Bat ").append(bat).append("%");
-            if (tl != null && tl.optBoolean("active")) {
-                sb.append("  |  TL ").append(tl.optInt("done")).append("/").append(tl.optInt("target"));
-            }
-            exposureView.setText(sb.toString());
         } catch (Throwable ignored) {}
     }
 

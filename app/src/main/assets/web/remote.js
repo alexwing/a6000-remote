@@ -41,7 +41,8 @@
   var liveToggleBtn = document.getElementById("liveToggleBtn");
   var feedbackEl = document.getElementById("actionFeedback");
 
-  var liveEnabled = true;
+  var liveEnabled = true; // lo que eligió el usuario con "Pausar visor"
+  var inGallery = false; // pestaña Galería abierta: el stream se detiene sin tocar liveEnabled
   var mjpegActive = false;
   var lastPreviewFrames = -1;
   var stalledPolls = 0;
@@ -49,14 +50,61 @@
   var wasShooting = false;
   var reconnectTimer = null;
 
+  var feedbackText = document.getElementById("feedbackText");
+  var feedbackUse = feedbackEl.querySelector("use");
+  var feedbackTimer = null;
+
+  // Los botones y badges llevan icono: el texto se escribe en su <span> interior para no borrarlo
+  function setBtn(btn, text, icon) {
+    var lb = btn.querySelector(".btn-label");
+    if (lb) lb.textContent = text;
+    if (btn.dataset.tip === "label") btn.title = text; // botones solo icono: el tooltip sigue al estado
+    var u = icon && btn.querySelector("use");
+    if (u) u.setAttribute("href", "#" + icon);
+  }
+
+  function setBadge(el, text, kind, icon) {
+    el.classList.remove("is-good", "is-bad", "is-warn");
+    if (kind) el.classList.add("is-" + kind);
+    el.querySelector(".badge-text").textContent = text;
+    var u = icon && el.querySelector("use");
+    if (u) u.setAttribute("href", "#" + icon);
+  }
+
+  function setPressed(btn, on) {
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  function iconSvg(id) {
+    return '<svg class="icon" aria-hidden="true"><use href="#' + id + '"/></svg>';
+  }
+
+  function emptyState(icon, text, isErr) {
+    return '<div class="empty-state' + (isErr ? " is-err" : "") + '">' + iconSvg(icon) + "<p>" + text + "</p></div>";
+  }
+
   function setFeedback(text, isErr) {
-    feedbackEl.textContent = text;
-    feedbackEl.style.color = isErr ? "var(--bad)" : "var(--muted)";
+    feedbackText.textContent = text;
+    feedbackEl.classList.toggle("is-err", !!isErr);
+    feedbackUse.setAttribute("href", isErr ? "#i-alert-circle" : "#i-check-circle");
+    // Aviso superpuesto en el visor: un OK se atenúa a los 4 s; un error se queda hasta el siguiente aviso
+    feedbackEl.classList.add("is-shown");
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    feedbackTimer = isErr ? null : setTimeout(function () {
+      feedbackTimer = null;
+      feedbackEl.classList.remove("is-shown");
+    }, 4000);
+  }
+
+  function setFps(text, kind, icon) {
+    setBadge(fpsBadge, text, kind, icon);
   }
 
   async function apiPost(url) {
     try {
-      var res = await fetch(url, { method: "POST" });
+      // El servidor exige POST + esta cabecera en toda ruta que cambia estado
+      var res = await fetch(url, { method: "POST", headers: { "X-A6000-Remote": "1" } });
       var data = await res.json();
       if (data.ok === false) {
         setFeedback("Error: " + (data.error || "operación rechazada"), true);
@@ -74,7 +122,10 @@
   function populateSelect(el, items, current, formatter) {
     if (!el) return;
     var key = JSON.stringify(items || []);
+    var ui = el._ui;
+    var held = !!(ui && ui.holding());
     if (el.dataset.opts !== key) {
+      var prev = el.value;
       el.innerHTML = "";
       if (!items || !items.length) {
         var optEmpty = document.createElement("option");
@@ -90,10 +141,151 @@
         });
       }
       el.dataset.opts = key;
+      if (held) el.value = prev;
     }
-    if (current !== undefined && current !== null && String(current) !== "") {
+    // Mientras el usuario interactúa o hay un envío pendiente, el valor del status no pisa el suyo
+    if (!held && current !== undefined && current !== null && String(current) !== "") {
       el.value = String(current);
     }
+    if (ui) ui.refresh();
+  }
+
+  var ES_LABELS = {
+    sceneMode: {
+      "program-auto": "P (Programa)", "aperture-priority": "A (Prioridad apertura)",
+      "shutter-speed": "S (Prioridad velocidad)", "manual-exposure": "M (Manual)", "auto": "Auto",
+      "portrait": "Retrato", "landscape": "Paisaje", "night": "Nocturno", "night-portrait": "Retrato nocturno",
+      "sunset": "Puesta de sol", "sports": "Deportes", "hand-held-twilight": "Crepúsculo a mano",
+      "anti-motion-blur": "Anti-movimiento", "macro": "Macro"
+    },
+    pictureEffect: {
+      "off": "No", "toy-camera": "Cámara de juguete", "pop-color": "Color pop", "posterization": "Posterización",
+      "retro-photo": "Foto retro", "soft-high-key": "Alta luminosidad suave", "part-color": "Color parcial",
+      "rough-mono": "Mono granulado", "soft-focus": "Enfoque suave", "hdr-art": "HDR pintura",
+      "richtone-mono": "Mono tonos ricos", "miniature": "Miniatura", "illust": "Ilustración", "watercolor": "Acuarela"
+    },
+    dro: { "off": "Desactivado", "auto": "Auto", "on": "Activado" },
+    hdr: { "off": "Desactivado", "auto": "Auto", "on": "Activado" },
+    meteringMode: { "multi": "Múltiple", "center-weighted": "Ponderada al centro", "center-spot": "Puntual" },
+    flashMode: { "auto": "Auto", "on": "Forzado", "off": "Desactivado" },
+    storageFormat: { "jpeg": "JPEG", "raw": "RAW", "rawjpeg": "RAW + JPEG" },
+    focusAreaMode: {
+      "multi": "Múltiple", "center": "Centro", "flex-spot": "Punto flexible", "local": "Zona",
+      "spot": "Punto", "wide": "Amplio"
+    },
+    afMode: { "af-a": "AF-A (automático)", "af-s": "AF-S (simple)", "af-c": "AF-C (continuo)" },
+    burstSpeed: { "low": "Baja", "middle": "Media", "high": "Alta" },
+    bracketMode: { "exposure": "Exposición", "white-balance": "Balance de blancos", "dro": "DRO" },
+    imageSize: { "small": "Pequeño (S)", "midium": "Medio (M)", "large": "Grande (L)" },
+    wb: {
+      "auto": "Auto", "daylight": "Luz día", "shade": "Sombra", "cloudy": "Nublado", "cloudy-daylight": "Nublado",
+      "incandescent": "Incandescente", "fluorescent": "Fluorescente", "warm-fluorescent": "Fluor. cálido",
+      "cool-white-fluorescent": "Fluor. blanco frío", "day-white-fluorescent": "Fluor. blanco día",
+      "daylight-fluorescent": "Fluor. luz día",
+      "fluorescent-coolwhite": "Fluor. blanco frío", "fluorescent-daywhite": "Fluor. blanco día",
+      "fluorescent-daylight": "Fluor. luz día", "underwater-auto": "Subacuático", "white-fluorescent": "Fluor. blanco", "flash": "Flash",
+      "custom": "Personalizado", "custom1": "Personalizado 1", "custom2": "Personalizado 2", "custom3": "Personalizado 3",
+      "color-temp": "Temp. color", "color-temperature": "Temp. color", "underwater": "Subacuático", "twilight": "Crepúsculo"
+    },
+    focusMode: {
+      "auto": "AF", "af-s": "AF-S", "af-c": "AF-C", "continuous-picture": "AF-C", "dmf": "DMF",
+      "direct-manual-focus": "DMF", "manual": "MF", "mf": "MF", "macro": "Macro", "infinity": "Infinito", "fixed": "Fijo"
+    },
+    driveMode: { "single": "Único", "burst": "Ráfaga", "continuous": "Ráfaga", "bracket": "Bracket" },
+    colorMode: {
+      "standard": "Estándar", "vivid": "Vivo", "neutral": "Neutro", "portrait": "Retrato", "landscape": "Paisaje",
+      "mono": "B/N", "red-leaves": "Hojas de otoño", "black-white": "B/N", "black-and-white": "B/N", "bw": "B/N", "clear": "Claro", "deep": "Profundo",
+      "light": "Luminoso", "sunset": "Atardecer", "night": "Nocturno", "night-scene": "Nocturno",
+      "autumn-leaves": "Hojas de otoño", "autumn": "Hojas de otoño", "sepia": "Sepia"
+    }
+  };
+
+  // Claves sin mapa completo: el valor crudo se muestra legible en vez de tal cual
+  var PRETTY_KEYS = { wb: 1, focusMode: 1, driveMode: 1, colorMode: 1 };
+
+  function esLabel(key, v) {
+    if (key === "bracketCount") return v + " fotos";
+    if (key === "bracketStep") return "±" + (Number(v) / 10).toFixed(1).replace(".", ",") + " EV";
+    var m = ES_LABELS[key];
+    if (m && m[v] !== undefined) return m[v];
+    var norm = String(v).toLowerCase().replace(/[_\s]+/g, "-");
+    if (m && m[norm] !== undefined) return m[norm];
+    if (PRETTY_KEYS[key]) {
+      var t = String(v).replace(/[-_]+/g, " ");
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    return String(v);
+  }
+
+  function labeler(key) {
+    return function (v) { return esLabel(key, v); };
+  }
+
+  // [id del select, clave de ajuste (status.supported / data-setting), clave en status.exposure]
+  var ADV_SELECTS = [
+    ["sceneModeSelect", "sceneMode", "sceneMode"],
+    ["meteringSelect", "meteringMode", "meteringMode"],
+    ["flashSelect", "flashMode", "flashMode"],
+    ["effectSelect", "pictureEffect", "pictureEffect"],
+    ["droSelect", "dro", "dro"],
+    ["hdrSelect", "hdr", "hdr"],
+    ["storageSelect", "storageFormat", "storageFormat"],
+    ["aspectSelect", "aspectRatio", "aspectRatio"],
+    ["sizeSelect", "imageSize", "imageSize"],
+    ["areaSelect", "focusAreaMode", "focusArea"],
+    ["afModeSelect", "afMode", "afMode"],
+    ["burstSelect", "burstSpeed", "burstSpeed"],
+    ["bracketModeSelect", "bracketMode", "bracketMode"],
+    ["bracketCountSelect", "bracketCount", "bracketCount"],
+    ["bracketStepSelect", "bracketStep", "bracketStep"]
+  ];
+
+  var magOn = false;
+  var histSupported = false;
+  var histVisible = true;
+  try { histVisible = localStorage.getItem("a6000-hist") !== "0"; } catch (e) {}
+  var lastTouch = { x: 0.5, y: 0.5 };
+
+  function updateAdvanced(st, exp, sup) {
+    ADV_SELECTS.forEach(function (d) {
+      populateSelect(document.getElementById(d[0]), sup[d[1]], exp[d[2]], function (v) { return esLabel(d[1], v); });
+    });
+
+    var drive = exp.driveMode || "";
+    document.querySelectorAll(".field[data-drive]").forEach(function (f) {
+      var show = f.dataset.drive === drive &&
+        (!f.dataset.bracketMode || exp.bracketMode === f.dataset.bracketMode);
+      f.hidden = !show;
+    });
+    document.getElementById("driveHint").hidden = (drive === "burst" || drive === "bracket");
+
+    var af = st.lastAf || {};
+    var afEl = document.getElementById("afResult");
+    if (af.known) {
+      setBadge(afEl, "AF: " + (af.ok ? "enfocado" : "sin enfoque") +
+        (af.ageMs >= 0 ? " · hace " + Math.round(af.ageMs / 1000) + " s" : ""),
+        af.ok ? "good" : "bad", af.ok ? "i-check-circle" : "i-x-circle");
+    } else {
+      setBadge(afEl, "AF: --", null, "i-focus");
+    }
+
+    var touch = st.touchAf || {};
+    var restoreBtn = document.getElementById("afRestoreBtn");
+    restoreBtn.disabled = !touch.savedArea;
+    restoreBtn.title = touch.savedArea
+      ? "Vuelve al área de enfoque anterior: " + esLabel("focusAreaMode", touch.savedArea)
+      : "Vuelve al área de enfoque que había antes del toque";
+
+    var mag = st.magnify || {};
+    magOn = !!mag.on;
+    var magBtn = document.getElementById("magBtn");
+    setBtn(magBtn, magOn ? "Lupa: activa" : "Lupa");
+    setPressed(magBtn, magOn);
+
+    histSupported = !!(st.histogram && st.histogram.available);
+    document.getElementById("histBtn").hidden = !histSupported;
+    setPressed(document.getElementById("histBtn"), histVisible);
+    document.getElementById("histCanvas").hidden = !(histSupported && histVisible);
   }
 
   async function refreshStatus() {
@@ -105,8 +297,10 @@
 
       connPill.className = "estado-pill is-online";
       connText.textContent = st.ip + ":" + st.port + (st.adbActive ? " · ADB" : "");
-      document.getElementById("batPill").textContent =
-        "Bat " + (st.batteryPct >= 0 ? st.batteryPct + "%" : "--");
+      var batOk = st.batteryPct >= 0;
+      document.getElementById("batText").textContent = batOk ? st.batteryPct + "%" : "--%";
+      document.getElementById("batFill").setAttribute("width", batOk ? (12 * Math.min(100, st.batteryPct) / 100).toFixed(1) : "0");
+      document.getElementById("batPill").classList.toggle("is-low", batOk && st.batteryPct <= 20);
 
       var lens = st.lens || {};
       var zm = st.zoom || {};
@@ -138,31 +332,45 @@
       document.getElementById("modeBadge").textContent = "Modo: " + (exp.sceneMode || "--");
 
       var evRange = document.getElementById("evRange");
-      if (exp.evMin !== undefined && exp.evMax !== undefined && exp.evMax > exp.evMin) {
-        evRange.min = exp.evMin;
-        evRange.max = exp.evMax;
-        evRange.value = exp.ev || 0;
+      evStepCur = evStep;
+      // Mientras se arrastra (o acaba de enviarse) el EV, el status no pisa el valor del usuario
+      if (!evBusy()) {
+        if (exp.evMin !== undefined && exp.evMax !== undefined && exp.evMax > exp.evMin) {
+          evRange.min = exp.evMin;
+          evRange.max = exp.evMax;
+          evRange.value = exp.ev || 0;
+        }
+        document.getElementById("evVal").textContent = evText;
+        evSync();
       }
-      document.getElementById("evVal").textContent = evText;
 
       populateSelect(document.getElementById("isoSelect"), sup.iso, exp.iso, function (v) {
-        return v === 0 ? "Auto" : "ISO " + v;
+        return Number(v) === 0 ? "Auto" : "ISO " + v;
       });
-      populateSelect(document.getElementById("wbSelect"), sup.wb, exp.wb);
-      populateSelect(document.getElementById("focusSelect"), sup.focusMode, exp.focusMode);
-      populateSelect(document.getElementById("driveSelect"), sup.driveMode, exp.driveMode);
-      populateSelect(document.getElementById("colorSelect"), sup.colorMode, exp.colorMode);
+      populateSelect(document.getElementById("wbSelect"), sup.wb, exp.wb, labeler("wb"));
+      populateSelect(document.getElementById("focusSelect"), sup.focusMode, exp.focusMode, labeler("focusMode"));
+      populateSelect(document.getElementById("driveSelect"), sup.driveMode, exp.driveMode, labeler("driveMode"));
+      populateSelect(document.getElementById("colorSelect"), sup.colorMode, exp.colorMode, labeler("colorMode"));
+      populateSelect(document.getElementById("selfTimerSelect"), sup.selfTimer, exp.selfTimer, function (v) {
+        return Number(v) === 0 ? "Off" : v + " s";
+      });
+
+      try {
+        updateAdvanced(st, exp, sup);
+      } catch (e) {
+        if (window.console) console.warn("updateAdvanced", e);
+      }
 
       var tl = st.timelapse || {};
       var tlBadge = document.getElementById("tlStateBadge");
-      tlBadge.textContent = tl.active ? "Activo" : "Inactivo";
-      tlBadge.className = tl.active ? "badge is-good" : "badge";
+      setBadge(tlBadge, tl.active ? "Activo" : "Inactivo", tl.active ? "good" : null, "i-timer");
+      document.getElementById("tabTlDot").hidden = !tl.active;
       document.getElementById("tlStartBtn").disabled = !!tl.active;
       document.getElementById("tlStopBtn").disabled = !tl.active;
       var target = tl.target || 0;
       var done = tl.done || 0;
       document.getElementById("tlProgressText").textContent =
-        done + " / " + (target > 0 ? target : "∞");
+        done + " / " + (target > 0 ? target : "∞") + (tl.failed > 0 ? " · " + tl.failed + " fallidas" : "");
       var prog = document.getElementById("tlProgress");
       prog.max = target > 0 ? target : 100;
       prog.value = target > 0 ? Math.min(target, done) : (tl.active ? (done * 10) % 100 : 0);
@@ -183,11 +391,11 @@
         wasOffline = false;
         wasShooting = isShooting;
 
-        if (!liveEnabled) {
-          fpsBadge.textContent = "Pausado";
+        if (!liveEnabled || inGallery) {
+          setFps("Pausado", null, "i-pause");
           stalledPolls = 0;
         } else if (isShooting) {
-          fpsBadge.textContent = "Capturando...";
+          setFps("Capturando...", "warn", "i-aperture");
           stalledPolls = 0;
         } else {
           var curFrames = st.preview.frames || 0;
@@ -201,12 +409,13 @@
             stalledPolls = 0;
           }
           lastPreviewFrames = curFrames;
-          fpsBadge.textContent = mjpegActive ? "LIVE MJPEG" : "Reconectando...";
+          if (mjpegActive) setFps("LIVE MJPEG", "good", "i-radio");
+          else setFps("Reconectando...", null, "i-radio");
         }
       } else {
         wasOffline = false;
         wasShooting = isShooting;
-        fpsBadge.textContent = "Monitor cámara";
+        setFps("Monitor cámara", null, "i-radio");
         if (st.preview && st.preview.error) {
           previewMsg.textContent = "Preview: " + st.preview.error;
         } else {
@@ -220,8 +429,13 @@
     }
   }
 
+  // El stream solo corre con el visor a la vista: no pausado por el usuario, fuera de Galería y con la página visible
+  function streamWanted() {
+    return liveEnabled && !inGallery && !document.hidden;
+  }
+
   function restartMjpegStream() {
-    if (!liveEnabled || document.hidden) return;
+    if (!streamWanted()) return;
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -231,7 +445,7 @@
   }
 
   function startMjpegIfNeeded() {
-    if (!liveEnabled || mjpegActive || document.hidden) return;
+    if (!streamWanted() || mjpegActive) return;
     mjpegActive = true;
     stalledPolls = 0;
     previewImg.onload = function () {
@@ -240,7 +454,7 @@
     };
     previewImg.onerror = function () {
       mjpegActive = false;
-      if (liveEnabled && !document.hidden) {
+      if (streamWanted()) {
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(function () {
           reconnectTimer = null;
@@ -259,8 +473,8 @@
 
   liveToggleBtn.addEventListener("click", function () {
     liveEnabled = !liveEnabled;
-    liveToggleBtn.textContent = liveEnabled ? "Pausar visor" : "Reanudar visor";
-    if (liveEnabled) {
+    setBtn(liveToggleBtn, liveEnabled ? "Pausar visor" : "Reanudar visor", liveEnabled ? "i-pause" : "i-play");
+    if (streamWanted()) {
       startMjpegIfNeeded();
     } else {
       stopMjpeg();
@@ -270,7 +484,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       stopMjpeg();
-    } else if (liveEnabled) {
+    } else {
       startMjpegIfNeeded();
     }
   });
@@ -410,14 +624,686 @@
   document.querySelectorAll("select[data-setting]").forEach(function (sel) {
     sel.addEventListener("change", function () {
       var key = sel.dataset.setting;
-      apiPost("/api/setting?key=" + encodeURIComponent(key) + "&value=" + encodeURIComponent(sel.value));
+      var p = apiPost("/api/setting?key=" + encodeURIComponent(key) + "&value=" + encodeURIComponent(sel.value));
+      if (sel._ui) sel._ui.track(p);
     });
   });
+
+  // La camara a veces ignora un ajuste (p. ej. en modo Auto): se avisa si no se aplico
+  document.querySelectorAll("select.adv-select").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      var expKey = sel.dataset.exp;
+      var wanted = sel.value;
+      setTimeout(async function () {
+        try {
+          var res = await fetch("/api/status", { cache: "no-store" });
+          var st = await res.json();
+          var now = (st.exposure || {})[expKey];
+          if (now !== undefined && String(now) !== String(wanted)) {
+            var ex = st.exposure || {};
+            var why = "La cámara no aplicó el ajuste (bloqueado por el modo o el drive actual)";
+            if (expKey === "pictureEffect" && ex.storageFormat && ex.storageFormat !== "jpeg") {
+              why = "El efecto de imagen solo funciona en JPEG: cambia el formato (ahora RAW o RAW+JPEG)";
+            } else if (ex.sceneMode === "auto") {
+              why = "La cámara no aplicó el ajuste: el modo Auto lo bloquea, usa P/A/S/M";
+            }
+            setFeedback(why, true);
+          }
+        } catch (e) {}
+      }, 1100);
+    });
+  });
+
+  // Controles visibles de ajuste (slider / segmentado / chips).
+  // Cada <select data-ui> sigue en el DOM como fuente de verdad (oculto con .visually-hidden): el control
+  // visible se pinta a partir de sus <option>, escribe select.value y dispara su evento change, que es el
+  // flujo que ya envía el ajuste. populateSelect llama a ui.refresh() para sincronizar en sentido contrario.
+  var SEG_MAX = 4;
+  var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // Iconos opcionales por valor (clave de ajuste -> [regex sobre el valor, id del sprite])
+  var OPT_ICONS = {
+    wb: [
+      [/^auto$/, "i-wand"], [/^daylight$/, "i-sun"], [/shade/, "i-shade"], [/cloud/, "i-cloud"],
+      [/incandescent/, "i-lightbulb"], [/fluorescent/, "i-tube"], [/flash/, "i-zap"], [/custom/, "i-sliders"],
+      [/color-temp/, "i-thermometer"], [/underwater/, "i-droplet"], [/twilight/, "i-sunset"]
+    ],
+    driveMode: [[/single/, "i-camera"], [/burst|continuous/, "i-layers"], [/bracket/, "i-exposure"]],
+    colorMode: [[/portrait/, "i-user"], [/landscape/, "i-mountain"], [/sunset/, "i-sunset"], [/night/, "i-moon"]],
+    sceneMode: [
+      [/portrait/, "i-user"], [/landscape/, "i-mountain"], [/sunset/, "i-sunset"], [/night/, "i-moon"],
+      [/macro/, "i-zoom-in"], [/sports/, "i-zap"]
+    ]
+  };
+
+  function isoStop(v) {
+    var x = Number(v) / 100;
+    return x >= 1 && x === Math.floor(x) && (x & (x - 1)) === 0;
+  }
+
+  // Marcas y etiquetas de los sliders discretos (sin entrada: una marca por opción si hay pocas)
+  var SLIDER_CFG = {
+    iso: {
+      tick: function (o) { return isoStop(o.value); },
+      label: function (o) { return isoStop(o.value) && Math.log2(Number(o.value) / 100) % 2 === 0 ? o.value : ""; }
+    },
+    bracketStep: {
+      tick: function () { return true; },
+      label: function (o) { return (Number(o.value) / 10).toFixed(1).replace(".", ","); }
+    }
+  };
+
+  // "P (Programa)" -> "P", "Grande (L)" -> "L", "AF-A (automático)" -> "AF-A"
+  function shortLabel(label) {
+    var m = /^(.*?)\s*\((.+)\)$/.exec(label);
+    if (!m) return label;
+    return m[2].length <= 2 ? m[2] : m[1];
+  }
+
+  function optIcon(key, value) {
+    var rules = OPT_ICONS[key] || [];
+    var v = String(value).toLowerCase();
+    for (var i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(v)) return rules[i][1];
+    }
+    return "";
+  }
+
+  function readOptions(sel) {
+    var list = [];
+    for (var i = 0; i < sel.options.length; i++) {
+      var o = sel.options[i];
+      if (o.value !== "") list.push({ value: o.value, label: o.textContent });
+    }
+    if (sel.dataset.sort === "num") list.sort(function (a, b) { return Number(a.value) - Number(b.value); });
+    return list;
+  }
+
+  // Grupo de radios (segmentado o chips): un solo tab stop, flechas mueven la selección
+  function makeRadios(ui, opts, cls, optCls, compact) {
+    var el = document.createElement("div");
+    el.className = cls;
+    el.setAttribute("role", "radiogroup");
+    el.setAttribute("aria-labelledby", ui.labelId);
+    var btns = opts.map(function (o) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = optCls;
+      b.tabIndex = -1;
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", "false");
+      b.dataset.value = o.value;
+      var ic = optIcon(ui.key, o.value);
+      var text = compact ? shortLabel(o.label) : o.label;
+      b.innerHTML = (ic ? iconSvg(ic) : "") + "<span></span>";
+      b.lastChild.textContent = text;
+      if (text !== o.label) {
+        b.title = o.label;
+        b.setAttribute("aria-label", o.label);
+      }
+      b.addEventListener("click", function () { ui.choose(o.value); });
+      el.appendChild(b);
+      return b;
+    });
+    el.addEventListener("keydown", function (e) {
+      var i = btns.indexOf(document.activeElement);
+      if (i < 0) return;
+      var n = btns.length;
+      var t = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") t = (i + 1) % n;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") t = (i - 1 + n) % n;
+      else if (e.key === "Home") t = 0;
+      else if (e.key === "End") t = n - 1;
+      if (t < 0) return;
+      e.preventDefault();
+      btns[t].focus();
+      ui.schedule(opts[t].value);
+    });
+    return {
+      el: el,
+      // Marca la opción activa (si la hay) y deja ese botón como único tab stop
+      set: function (v) {
+        var hit = -1;
+        btns.forEach(function (b, i) {
+          var on = b.dataset.value === String(v);
+          if (on) hit = i;
+          b.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        btns.forEach(function (b, i) { b.tabIndex = i === (hit < 0 ? 0 : hit) ? 0 : -1; });
+        return hit >= 0 ? btns[hit] : null;
+      }
+    };
+  }
+
+  function makeSegmented(ui, opts) {
+    return makeRadios(ui, opts, "ui-seg", "ui-seg-opt", true);
+  }
+
+  // Fila con scroll horizontal (snap, sin barra) y degradado en los bordes cuando hay más contenido
+  function makeChips(ui, opts) {
+    var wrap = document.createElement("div");
+    wrap.className = "ui-chips-wrap";
+    var radios = makeRadios(ui, opts, "ui-chips", "ui-chip", false);
+    var scroller = radios.el;
+    wrap.appendChild(scroller);
+    function edges() {
+      wrap.classList.toggle("can-left", scroller.scrollLeft > 2);
+      wrap.classList.toggle("can-right", scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2);
+    }
+    scroller.addEventListener("scroll", edges, { passive: true });
+    if (window.ResizeObserver) {
+      ui.ro = new ResizeObserver(edges);
+      ui.ro.observe(scroller);
+    }
+    return {
+      el: wrap,
+      set: function (v) {
+        var b = radios.set(v);
+        if (b && scroller.clientWidth) {
+          var left = b.offsetLeft;
+          if (left < scroller.scrollLeft || left + b.offsetWidth > scroller.scrollLeft + scroller.clientWidth) {
+            var target = left - (scroller.clientWidth - b.offsetWidth) / 2;
+            if (scroller.scrollTo) scroller.scrollTo({ left: target, behavior: reduceMotion ? "auto" : "smooth" });
+            else scroller.scrollLeft = target;
+          }
+        }
+        edges();
+      }
+    };
+  }
+
+  // Segmentado con las opciones destacadas (data-lead) y el resto como chips debajo; una sola selección
+  function makeSplit(ui, lead, rest) {
+    var el = document.createElement("div");
+    el.className = "ui-split";
+    var a = makeSegmented(ui, lead);
+    var b = makeChips(ui, rest);
+    el.appendChild(a.el);
+    el.appendChild(b.el);
+    return { el: el, set: function (v) { a.set(v); b.set(v); } };
+  }
+
+  // Slider discreto sobre la lista de opciones (índice 0 = primera): el valor se envía al soltar, no al arrastrar
+  function makeSlider(ui, opts) {
+    var cfg = SLIDER_CFG[ui.key] || {};
+    var n = opts.length;
+    var root = document.createElement("div");
+    root.className = "ui-slider";
+    root.innerHTML =
+      '<span class="ui-slider-val"></span>' +
+      '<div class="ui-slider-row">' +
+      '<button type="button" class="btn-sec ui-step" aria-label="Valor anterior" title="Menos">' + iconSvg("i-minus") + "</button>" +
+      '<div class="ui-slider-main"><input type="range" min="0" max="' + (n - 1) + '" step="1" value="0">' +
+      '<div class="ui-ticks" aria-hidden="true"></div><div class="ui-tick-labels" aria-hidden="true"></div></div>' +
+      '<button type="button" class="btn-sec ui-step" aria-label="Valor siguiente" title="Más">' + iconSvg("i-plus") + "</button>" +
+      "</div>";
+    var val = root.querySelector(".ui-slider-val");
+    var input = root.querySelector("input");
+    var ticks = root.querySelector(".ui-ticks");
+    var labels = root.querySelector(".ui-tick-labels");
+    var steps = root.querySelectorAll(".ui-step");
+    input.setAttribute("aria-labelledby", ui.labelId);
+
+    opts.forEach(function (o, i) {
+      var f = n > 1 ? i / (n - 1) : 0;
+      if (cfg.tick ? cfg.tick(o) : n <= 12) {
+        var t = document.createElement("span");
+        t.className = "ui-tick";
+        t.style.setProperty("--f", f);
+        ticks.appendChild(t);
+      }
+      var txt = cfg.label ? cfg.label(o) : "";
+      if (txt) {
+        var l = document.createElement("span");
+        l.className = "ui-tick-label";
+        l.style.setProperty("--f", f);
+        l.textContent = txt;
+        labels.appendChild(l);
+      }
+    });
+
+    function paint(i) {
+      var text = i >= 0 && opts[i] ? opts[i].label : "--";
+      if (i >= 0) {
+        input.value = i;
+        input.style.setProperty("--f", n > 1 ? i / (n - 1) : 0);
+      }
+      val.textContent = text;
+      input.setAttribute("aria-valuetext", text);
+    }
+    function commit() {
+      ui.choose(opts[Number(input.value)].value);
+    }
+    function nudge(d) {
+      var i = Math.max(0, Math.min(n - 1, Number(input.value) + d));
+      if (i === Number(input.value)) return;
+      paint(i);
+      ui.schedule(opts[i].value);
+    }
+
+    input.addEventListener("pointerdown", function () { ui.markActive(); });
+    input.addEventListener("input", function () { ui.markActive(); paint(Number(input.value)); });
+    input.addEventListener("change", commit);
+    input.addEventListener("pointercancel", function () { ui.active = false; });
+    input.addEventListener("pointerup", function () { setTimeout(function () { ui.active = false; }, 60); });
+    steps[0].addEventListener("click", function () { nudge(-1); });
+    steps[1].addEventListener("click", function () { nudge(1); });
+
+    return {
+      el: root,
+      set: function (v) {
+        var i = -1;
+        opts.forEach(function (o, k) { if (o.value === String(v)) i = k; });
+        paint(i);
+      }
+    };
+  }
+
+  function enhanceSelect(sel) {
+    var field = sel.closest(".field");
+    var label = field && field.querySelector('label[for="' + sel.id + '"]');
+    if (!label) return;
+    if (!label.id) label.id = sel.id + "Label";
+    sel.classList.add("visually-hidden");
+    sel.tabIndex = -1;
+    sel.setAttribute("aria-hidden", "true");
+    var wrap = document.createElement("div");
+    wrap.className = "ui-ctl";
+    sel.insertAdjacentElement("afterend", wrap);
+
+    var ui = {
+      sel: sel,
+      wrap: wrap,
+      key: sel.dataset.setting,
+      labelId: label.id,
+      sig: "",
+      comp: null,
+      ro: null,
+      active: false,
+      activeAt: 0,
+      holdUntil: 0,
+      timer: null
+    };
+
+    // Interacción en curso o envío reciente: el status no debe pisar el valor
+    ui.holding = function () {
+      return (ui.active && Date.now() - ui.activeAt < 10000) || Date.now() < ui.holdUntil;
+    };
+    ui.markActive = function () {
+      ui.active = true;
+      ui.activeAt = Date.now();
+    };
+    // Elige un valor: actualiza select y control, y dispara el change que envía el ajuste
+    ui.choose = function (v) {
+      clearTimeout(ui.timer);
+      ui.active = false;
+      if (ui.comp) ui.comp.set(v);
+      if (sel.value === v) return;
+      sel.value = v;
+      ui.holdUntil = Date.now() + 8000;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    // Teclado y botones -/+: se refleja al momento y se envía cuando se deja de pulsar
+    ui.schedule = function (v) {
+      if (ui.comp) ui.comp.set(v);
+      ui.markActive();
+      clearTimeout(ui.timer);
+      ui.timer = setTimeout(function () { ui.choose(v); }, 300);
+    };
+    // Al terminar el envío se libera el valor tras un margen para que la cámara lo aplique
+    ui.track = function (p) {
+      var done = function () { ui.holdUntil = Date.now() + 300; };
+      p.then(done, done);
+    };
+
+    function kindFor(opts) {
+      var pref = sel.dataset.ui;
+      if (!opts.length) return "empty";
+      if (pref === "slider" && opts.length >= 2) return "slider";
+      if (pref === "segmented" && opts.length <= SEG_MAX) return "segmented";
+      return sel.dataset.lead ? "split" : "chips";
+    }
+
+    function build(kind, opts) {
+      if (ui.ro) {
+        ui.ro.disconnect();
+        ui.ro = null;
+      }
+      wrap.textContent = "";
+      wrap.dataset.kind = kind;
+      ui.comp = null;
+      if (kind === "empty") {
+        var span = document.createElement("span");
+        span.className = "ui-empty";
+        span.textContent = "--";
+        wrap.appendChild(span);
+        return;
+      }
+      if (kind === "slider") ui.comp = makeSlider(ui, opts);
+      else if (kind === "segmented") ui.comp = makeSegmented(ui, opts);
+      else if (kind === "split") {
+        var lead = sel.dataset.lead.split(",");
+        var first = lead.map(function (v) {
+          return opts.filter(function (o) { return o.value === v; })[0];
+        }).filter(Boolean);
+        var rest = opts.filter(function (o) { return first.indexOf(o) < 0; });
+        ui.comp = !first.length ? makeChips(ui, opts) : (!rest.length ? makeSegmented(ui, first) : makeSplit(ui, first, rest));
+      } else ui.comp = makeChips(ui, opts);
+      wrap.appendChild(ui.comp.el);
+      ui.comp.set(sel.value);
+    }
+
+    // Repinta solo si cambian las opciones; si no, solo sincroniza el valor (sin tocar el DOM)
+    ui.refresh = function () {
+      var opts = readOptions(sel);
+      var kind = kindFor(opts);
+      var sig = kind + "|" + JSON.stringify(opts);
+      if (sig !== ui.sig) {
+        ui.sig = sig;
+        build(kind, opts);
+      }
+      wrap.classList.toggle("is-disabled", sel.disabled);
+      var ctl = wrap.querySelectorAll("button, input");
+      for (var i = 0; i < ctl.length; i++) ctl[i].disabled = sel.disabled;
+      if (ui.comp && !ui.holding()) ui.comp.set(sel.value);
+    };
+
+    // El label sigue nombrando el control: al pulsarlo se enfoca el control visible
+    label.addEventListener("click", function (e) {
+      e.preventDefault();
+      var t = wrap.querySelector('[tabindex="0"], input');
+      if (t) t.focus();
+    });
+    if (window.MutationObserver) {
+      new MutationObserver(function () { ui.refresh(); }).observe(sel, { attributes: true, attributeFilter: ["disabled"] });
+    }
+
+    sel._ui = ui;
+    ui.refresh();
+  }
+
+  document.querySelectorAll("select[data-ui]").forEach(enhanceSelect);
+
+  // Altura real de la cabecera (puede partirse en dos filas): el panel de pestañas se pega justo debajo
+  (function () {
+    var bar = document.querySelector(".topbar");
+    function sync() { document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px"); }
+    sync();
+    if (window.ResizeObserver) new ResizeObserver(sync).observe(bar);
+    else window.addEventListener("resize", sync);
+  })();
+
+  // Los paneles ocultos no se miden: al mostrarlos se recoloca la opción activa de cada fila de chips
+  // (set() la centra con scroll) y se recalculan los degradados de los bordes. Sliders y segmentados no miden nada.
+  function repaintControls(panel) {
+    panel.querySelectorAll("select[data-ui]").forEach(function (sel) {
+      var ui = sel._ui;
+      if (ui && ui.comp && !ui.holding()) ui.comp.set(sel.value);
+    });
+  }
+
+  // Panel de pestañas de icono (patrón tabs de WAI-ARIA, activación automática, roving tabindex).
+  // Sirve para varios paneles independientes: cada uno con su raíz, su clave de localStorage y,
+  // opcionalmente, un título (.tabs-title) y un callback al cambiar de pestaña.
+  function initTabs(root, storageKey, onSelect) {
+    var btns = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
+    var title = root.querySelector(".tabs-title");
+
+    function select(btn, focus) {
+      btns.forEach(function (b) {
+        var on = b === btn;
+        b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
+        document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+      });
+      if (title) title.textContent = btn.getAttribute("aria-label");
+      repaintControls(document.getElementById(btn.getAttribute("aria-controls")));
+      if (focus) btn.focus();
+      try { localStorage.setItem(storageKey, btn.dataset.tab); } catch (e) {}
+      if (onSelect) onSelect(btn);
+    }
+
+    btns.forEach(function (btn, i) {
+      btn.addEventListener("click", function () { select(btn, false); });
+      btn.addEventListener("keydown", function (e) {
+        var n = btns.length;
+        var t = -1;
+        if (e.key === "ArrowRight") t = (i + 1) % n;
+        else if (e.key === "ArrowLeft") t = (i - 1 + n) % n;
+        else if (e.key === "Home") t = 0;
+        else if (e.key === "End") t = n - 1;
+        if (t < 0) return;
+        e.preventDefault();
+        select(btns[t], true);
+      });
+    });
+
+    var saved = null;
+    try { saved = localStorage.getItem(storageKey); } catch (e) {}
+    select(btns.filter(function (b) { return b.dataset.tab === saved; })[0] || btns[0], false);
+  }
+
+  initTabs(document.getElementById("settingsTabs"), "a6000-tab");
+
+  // Visor / Galería: las herramientas de la pestaña activa se muestran en la fila de pestañas, y al entrar en
+  // Galería se detiene el stream MJPEG (sin tocar liveEnabled: al volver al visor se reanuda solo si el usuario no lo pausó).
+  initTabs(document.getElementById("viewTabs"), "a6000-view", function (btn) {
+    document.querySelectorAll("#viewTabs [data-tab-for]").forEach(function (g) {
+      g.hidden = g.dataset.tabFor !== btn.dataset.tab;
+    });
+    var was = inGallery;
+    inGallery = btn.dataset.tab === "gallery";
+    if (inGallery) stopMjpeg();
+    else if (was) startMjpegIfNeeded(); // al arrancar no: lo lanza refreshStatus cuando hay preview
+  });
+
+  // Enfoque tactil sobre el visor
+  var visorWrap = document.querySelector(".visor-wrap");
+  var afBox = document.getElementById("afBox");
+  var afBoxTimers = [];
+
+  // Rectangulo realmente ocupado por la imagen (object-fit: contain) en coordenadas de pantalla
+  function visibleImageRect() {
+    var r = previewImg.getBoundingClientRect();
+    var nw = previewImg.naturalWidth;
+    var nh = previewImg.naturalHeight;
+    if (!nw || !nh || !r.width || !r.height) return null;
+    var scale = Math.min(r.width / nw, r.height / nh);
+    var w = nw * scale;
+    var h = nh * scale;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
+  }
+
+  function clearAfBoxTimers() {
+    afBoxTimers.forEach(function (t) { clearTimeout(t); });
+    afBoxTimers = [];
+  }
+
+  function showAfBox(clientX, clientY, imgRect) {
+    var wr = visorWrap.getBoundingClientRect();
+    var size = Math.max(30, Math.round(imgRect.width * 0.08));
+    clearAfBoxTimers();
+    afBox.className = "af-box";
+    afBox.style.width = size + "px";
+    afBox.style.height = size + "px";
+    afBox.style.left = Math.round(clientX - wr.left - size / 2) + "px";
+    afBox.style.top = Math.round(clientY - wr.top - size / 2) + "px";
+    afBox.hidden = false;
+  }
+
+  function finishAfBox(focused) {
+    afBox.classList.add(focused ? "is-ok" : "is-fail");
+    clearAfBoxTimers();
+    afBoxTimers.push(setTimeout(function () { afBox.classList.add("is-fading"); }, 1000));
+    afBoxTimers.push(setTimeout(function () { afBox.hidden = true; }, 1800));
+  }
+
+  visorWrap.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest("button")) return;
+    if (previewImg.hidden) return;
+    var r = visibleImageRect();
+    if (!r) return;
+    var nx = (e.clientX - r.left) / r.width;
+    var ny = (e.clientY - r.top) / r.height;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    if (magOn) {
+      setFeedback("Desactiva la lupa para enfocar tocando el visor", true);
+      return;
+    }
+    lastTouch = { x: nx, y: ny };
+    showAfBox(e.clientX, e.clientY, r);
+    apiPost("/api/touchaf?x=" + nx.toFixed(4) + "&y=" + ny.toFixed(4)).then(function (data) {
+      finishAfBox(!!(data && data.ok && data.focused));
+    });
+  });
+
+  document.getElementById("afRestoreBtn").addEventListener("click", function () {
+    apiPost("/api/touchaf?restore=1");
+  });
+
+  document.getElementById("magBtn").addEventListener("click", function () {
+    apiPost("/api/magnify?on=" + (magOn ? "0" : "1") + "&ratio=200&x=" + lastTouch.x.toFixed(4) +
+      "&y=" + lastTouch.y.toFixed(4));
+  });
+
+  // Histograma en vivo (Y de la camara reducido a 64 barras)
+  var histCanvas = document.getElementById("histCanvas");
+
+  function drawHistogram(d) {
+    var g = histCanvas.getContext("2d");
+    var w = histCanvas.width;
+    var h = histCanvas.height;
+    g.clearRect(0, 0, w, h);
+    if (!d || !d.y || !d.y.length) return;
+    var n = d.y.length;
+    var bw = w / n;
+    var max = 0;
+    for (var i = 1; i < n - 1; i++) max = Math.max(max, d.y[i]);
+    if (max <= 0) max = 1;
+    g.fillStyle = "rgba(255,255,255,0.85)";
+    for (var j = 0; j < n; j++) {
+      var bh = Math.min(1, d.y[j] / max) * (h - 2);
+      g.fillRect(j * bw, h - bh, Math.max(1, bw - 0.5), bh);
+    }
+    [["r", "rgba(239,68,68,0.9)"], ["g", "rgba(34,197,94,0.9)"], ["b", "rgba(96,165,250,0.9)"]].forEach(function (c) {
+      var arr = d[c[0]];
+      if (!arr || !arr.length) return;
+      var m = 0;
+      for (var k = 1; k < arr.length - 1; k++) m = Math.max(m, arr[k]);
+      if (m <= 0) return;
+      g.strokeStyle = c[1];
+      g.beginPath();
+      for (var q = 0; q < arr.length; q++) {
+        var yy = h - Math.min(1, arr[q] / m) * (h - 2);
+        if (q === 0) g.moveTo(0, yy); else g.lineTo(q * bw + bw / 2, yy);
+      }
+      g.stroke();
+    });
+  }
+
+  async function pollHistogram() {
+    if (!histSupported || !histVisible || document.hidden) return;
+    try {
+      var res = await fetch("/api/histogram", { cache: "no-store" });
+      drawHistogram(await res.json());
+    } catch (e) {}
+  }
+
+  document.getElementById("histBtn").addEventListener("click", function () {
+    histVisible = !histVisible;
+    try { localStorage.setItem("a6000-hist", histVisible ? "1" : "0"); } catch (e) {}
+    setPressed(document.getElementById("histBtn"), histVisible);
+    histCanvas.hidden = !(histSupported && histVisible);
+    pollHistogram();
+  });
+
+  setInterval(pollHistogram, 500);
 
   var evRange = document.getElementById("evRange");
   evRange.addEventListener("change", function () {
     apiPost("/api/setting?key=ev&value=" + encodeURIComponent(evRange.value));
   });
+
+  // Slider de EV con el mismo aspecto que los sliders de ajuste: valor grande, marcas en los EV enteros y -/+
+  var evValEl = document.getElementById("evVal");
+  var evTicks = document.getElementById("evTicks");
+  var evTickLabels = document.getElementById("evTickLabels");
+  var evStepCur = 0.3333;
+  var evMarksKey = "";
+  var evActive = false;
+  var evActiveAt = 0;
+  var evHoldUntil = 0;
+  var evTimer = null;
+
+  function evBusy() {
+    return (evActive && Date.now() - evActiveAt < 10000) || Date.now() < evHoldUntil;
+  }
+
+  // Marcas en los EV enteros (y etiquetas); se rehacen solo si cambian rango o paso
+  function renderEvMarks() {
+    var min = Number(evRange.min);
+    var max = Number(evRange.max);
+    var per = Math.max(1, Math.round(1 / evStepCur));
+    var key = min + "|" + max + "|" + per;
+    if (key === evMarksKey) return;
+    evMarksKey = key;
+    evTicks.textContent = "";
+    evTickLabels.textContent = "";
+    if (!(max > min)) return;
+    for (var v = Math.ceil(min / per) * per; v <= max; v += per) {
+      var f = (v - min) / (max - min);
+      var k = v / per;
+      var tick = document.createElement("span");
+      tick.className = "ui-tick" + (k === 0 ? " is-zero" : "");
+      tick.style.setProperty("--f", f);
+      evTicks.appendChild(tick);
+      var lab = document.createElement("span");
+      lab.className = "ui-tick-label";
+      lab.style.setProperty("--f", f);
+      lab.textContent = k > 0 ? "+" + k : (k < 0 ? "−" + (-k) : "0");
+      evTickLabels.appendChild(lab);
+    }
+  }
+
+  // Relleno de la pista y texto accesible a partir del valor mostrado en #evVal
+  function evSync() {
+    renderEvMarks();
+    var min = Number(evRange.min);
+    var max = Number(evRange.max);
+    evRange.style.setProperty("--f", max > min ? (Number(evRange.value) - min) / (max - min) : 0);
+    evRange.setAttribute("aria-valuetext", "EV " + evValEl.textContent);
+  }
+
+  function evPaintFromInput() {
+    var ev = Math.round(Number(evRange.value) * evStepCur * 10) / 10;
+    evValEl.textContent = (ev > 0 ? "+" : "") + ev;
+    evSync();
+  }
+
+  function evRelease() {
+    evActive = false;
+    evHoldUntil = Date.now() + 1200;
+  }
+
+  evRange.addEventListener("pointerdown", function () { evActive = true; evActiveAt = Date.now(); });
+  evRange.addEventListener("input", function () { evActive = true; evActiveAt = Date.now(); evPaintFromInput(); });
+  evRange.addEventListener("change", evRelease);
+  evRange.addEventListener("pointercancel", function () { evActive = false; });
+  evRange.addEventListener("pointerup", function () { setTimeout(function () { evActive = false; }, 60); });
+
+  function evNudge(d) {
+    var v = Math.max(Number(evRange.min), Math.min(Number(evRange.max), Number(evRange.value) + d));
+    if (v === Number(evRange.value)) return;
+    evRange.value = v;
+    evActive = true;
+    evActiveAt = Date.now();
+    evPaintFromInput();
+    clearTimeout(evTimer);
+    evTimer = setTimeout(function () { evRange.dispatchEvent(new Event("change")); }, 350);
+  }
+  document.getElementById("evMinus").addEventListener("click", function () { evNudge(-1); });
+  document.getElementById("evPlus").addEventListener("click", function () { evNudge(1); });
+  evSync();
 
   document.getElementById("tlStartBtn").addEventListener("click", function () {
     var iv = document.getElementById("tlInterval").value || "5";
@@ -503,7 +1389,8 @@
     var selBtn = document.getElementById("selectModeBtn");
     var ids = selectedIdList();
     bulkBar.hidden = !selectMode;
-    selBtn.textContent = selectMode ? "Listo" : "Seleccionar";
+    setBtn(selBtn, selectMode ? "Listo" : "Seleccionar", selectMode ? "i-check" : "i-check-square");
+    setPressed(selBtn, selectMode);
     document.getElementById("bulkCountText").textContent = ids.length + " seleccionada" + (ids.length === 1 ? "" : "s");
     document.getElementById("bulkDownloadBtn").disabled = ids.length === 0;
     document.getElementById("bulkDeleteBtn").disabled = ids.length === 0;
@@ -511,7 +1398,7 @@
 
   function updateGallerySummary() {
     var freeStr = formatBytes(galleryFreeBytes);
-    var countStr = galleryTotal + " foto" + (galleryTotal === 1 ? "" : "s") + " en SD";
+    var countStr = galleryTotal + " foto" + (galleryTotal === 1 ? "" : "s");
     document.getElementById("gallerySummary").textContent = freeStr ? (countStr + " · " + freeStr) : countStr;
 
     var pager = document.getElementById("galleryPager");
@@ -556,8 +1443,8 @@
     if (dlgIndex < 0 || dlgIndex >= galleryPhotos.length) return;
     var p = galleryPhotos[dlgIndex];
     dlgFullRes = !!forceFull;
-    dlgFullResBtn.textContent = dlgFullRes ? "HD rápido" : "24 MP";
-    dlgFullResBtn.className = dlgFullRes ? "btn-primary btn-sm" : "btn-sec btn-sm";
+    setBtn(dlgFullResBtn, dlgFullRes ? "HD rápido" : "24 MP");
+    setPressed(dlgFullResBtn, dlgFullRes);
     var bust = photoBust[p.id] ? ("&v=" + photoBust[p.id]) : "";
     var endpoint = dlgFullRes ? "/api/photo/full" : "/api/photo/preview";
     dlgLoading.hidden = false;
@@ -805,8 +1692,9 @@
   function renderGallery() {
     var grid = document.getElementById("photosGrid");
     grid.innerHTML = "";
+    grid.removeAttribute("aria-busy");
     if (!galleryPhotos.length) {
-      grid.innerHTML = '<p class="soft mono">Sin capturas en la SD.</p>';
+      grid.innerHTML = emptyState("i-image", "Sin capturas en la SD.");
       return;
     }
     galleryPhotos.forEach(function (p, idx) {
@@ -818,7 +1706,7 @@
         var chk = document.createElement("span");
         chk.className = "photo-check";
         chk.setAttribute("aria-hidden", "true");
-        chk.textContent = selectedIds[p.id] ? "✓" : "";
+        chk.innerHTML = selectedIds[p.id] ? iconSvg("i-check") : "";
         btn.appendChild(chk);
       }
 
@@ -829,7 +1717,7 @@
       img.src = "/api/photo/thumb?id=" + p.id + bust;
 
       var meta = document.createElement("div");
-      meta.className = "photo-meta mono";
+      meta.className = "photo-meta";
       var line1 = document.createElement("strong");
       line1.textContent = p.filename || ("#" + p.id);
       var line2 = document.createElement("span");
@@ -881,7 +1769,8 @@
       renderGallery();
     } catch (e) {
       if (!append) {
-        grid.innerHTML = '<p class="soft mono">No se pudieron leer las fotos.</p>';
+        grid.removeAttribute("aria-busy");
+        grid.innerHTML = emptyState("i-alert-circle", "No se pudieron leer las fotos.", true);
       }
     }
   }
@@ -890,7 +1779,7 @@
   document.getElementById("loadMoreBtn").addEventListener("click", function () { loadPhotos(true); });
   document.getElementById("sortPhotosBtn").addEventListener("click", function (e) {
     galleryOrder = galleryOrder === "newest" ? "oldest" : "newest";
-    e.currentTarget.textContent = galleryOrder === "newest" ? "Más recientes" : "Más antiguas";
+    setBtn(e.currentTarget, galleryOrder === "newest" ? "Más recientes" : "Más antiguas");
     loadPhotos(false);
   });
   document.getElementById("selectModeBtn").addEventListener("click", function () {
