@@ -170,8 +170,7 @@
     flashMode: { "auto": "Auto", "on": "Forzado", "off": "Desactivado" },
     storageFormat: { "jpeg": "JPEG", "raw": "RAW", "rawjpeg": "RAW + JPEG" },
     focusAreaMode: {
-      "multi": "Múltiple", "center": "Centro", "flex-spot": "Punto flexible", "local": "Zona",
-      "spot": "Punto", "wide": "Amplio"
+      "multi": "Múltiple", "center": "Centro", "flex-spot": "Punto flexible"
     },
     afMode: { "af-a": "AF-A (automático)", "af-s": "AF-S (simple)", "af-c": "AF-C (continuo)" },
     burstSpeed: { "low": "Baja", "middle": "Media", "high": "Alta" },
@@ -246,10 +245,20 @@
   try { histVisible = localStorage.getItem("a6000-hist") !== "0"; } catch (e) {}
   var lastTouch = { x: 0.5, y: 0.5 };
 
+  // La cámara también anuncia local, spot y wide, pero los ignora: solo estas tres cambian el área
+  var AREA_HINTS = {
+    "multi": "La cámara elige entre 25 zonas de casi todo el encuadre. Para escenas generales.",
+    "center": "Enfoca siempre en el centro. Para encuadrar primero y recomponer después.",
+    "flex-spot": "Enfoca en el punto marcado. Toca la imagen del visor para moverlo."
+  };
+
   function updateAdvanced(st, exp, sup) {
+    var areas = (sup.focusAreaMode || []).filter(function (v) { return AREA_HINTS[v]; });
     ADV_SELECTS.forEach(function (d) {
-      populateSelect(document.getElementById(d[0]), sup[d[1]], exp[d[2]], function (v) { return esLabel(d[1], v); });
+      var items = d[1] === "focusAreaMode" ? areas : sup[d[1]];
+      populateSelect(document.getElementById(d[0]), items, exp[d[2]], function (v) { return esLabel(d[1], v); });
     });
+    updateAreaCards(exp.focusPoint, exp.focusMode === "manual");
 
     var drive = exp.driveMode || "";
     document.querySelectorAll(".field[data-drive]").forEach(function (f) {
@@ -807,6 +816,51 @@
     return makeRadios(ui, opts, "ui-seg", "ui-seg-opt", true);
   }
 
+  // Tarjetas con el encuadre 3:2 dibujado (300x200) y los recuadros que da la cámara para cada área
+  var AREA_W = 45, AREA_H = 34;
+  function areaDrawing(v) {
+    var rects = "";
+    function rect(x, y, w, h) { rects += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4"/>'; }
+    if (v === "multi") {
+      for (var r = 0; r < 5; r++) for (var c = 0; c < 5; c++) rect(32 + c * 47.4, 18 + r * 33, 46.4 - 4, 32 - 4);
+    } else {
+      rect(150 - AREA_W / 2, 100 - AREA_H / 2, AREA_W, AREA_H);
+    }
+    return '<svg class="ui-area-pic" viewBox="0 0 300 200" aria-hidden="true"><g>' + rects + "</g></svg>";
+  }
+
+  function makeAreas(ui, opts) {
+    var radios = makeRadios(ui, opts, "ui-areas", "ui-area", false);
+    radios.el.querySelectorAll(".ui-area").forEach(function (b) {
+      b.insertAdjacentHTML("afterbegin", areaDrawing(b.dataset.value));
+    });
+    var set = radios.set;
+    radios.set = function (v) {
+      document.getElementById("areaHint").textContent = areaManual
+        ? "En MF enfocas tú: el área se usará al volver a AF."
+        : AREA_HINTS[v] || "";
+      return set(v);
+    };
+    return radios;
+  }
+
+  // El dibujo de "Punto flexible" muestra dónde está el punto ahora
+  var areaManual = false;
+  function updateAreaCards(point, manual) {
+    var ui = document.getElementById("areaSelect")._ui;
+    if (areaManual !== manual) {
+      areaManual = manual;
+      if (ui && ui.comp && !ui.holding()) ui.comp.set(ui.sel.value);
+    }
+    var g = document.querySelector('.ui-area[data-value="flex-spot"] g');
+    // "x,y" en la escala de la cámara: de -1000 a 1000 desde el centro
+    var p = String(point || "").split(",").map(Number);
+    if (!g || p.length !== 2 || isNaN(p[0]) || isNaN(p[1])) return;
+    var x = Math.max(AREA_W / 2, Math.min(300 - AREA_W / 2, 150 + p[0] * 0.15)) - 150;
+    var y = Math.max(AREA_H / 2, Math.min(200 - AREA_H / 2, 100 + p[1] * 0.1)) - 100;
+    g.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ")");
+  }
+
   // Fila con scroll horizontal (snap, sin barra) y degradado en los bordes cuando hay más contenido
   function makeChips(ui, opts) {
     var wrap = document.createElement("div");
@@ -988,6 +1042,7 @@
       var pref = sel.dataset.ui;
       if (!opts.length) return "empty";
       if (pref === "slider" && opts.length >= 2) return "slider";
+      if (pref === "areas") return "areas";
       if (pref === "segmented" && opts.length <= SEG_MAX) return "segmented";
       return sel.dataset.lead ? "split" : "chips";
     }
@@ -1009,6 +1064,7 @@
       }
       if (kind === "slider") ui.comp = makeSlider(ui, opts);
       else if (kind === "segmented") ui.comp = makeSegmented(ui, opts);
+      else if (kind === "areas") ui.comp = makeAreas(ui, opts);
       else if (kind === "split") {
         var lead = sel.dataset.lead.split(",");
         var first = lead.map(function (v) {

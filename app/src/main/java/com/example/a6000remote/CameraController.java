@@ -1779,6 +1779,7 @@ public class CameraController {
                         expObj.put("selfTimer", m.getSelfTimer());
                         expObj.put("colorMode", safeStr(m.getColorMode()));
                         expObj.put("focusArea", safeStr(m.getFocusAreaMode()));
+                        expObj.put("focusPoint", pairStr(m.getFocusPoint()));
                         expObj.put("meteringMode", safeStr(m.getMeteringMode()));
                         putExposureExtras(expObj, p, m);
                     }
