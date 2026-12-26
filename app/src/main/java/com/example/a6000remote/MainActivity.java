@@ -383,6 +383,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                 }
             } else {
                 noIpTicks = 0;
+                // Con la camara recien encendida la IP llega despues de onResume
+                applyStaticIpOnce();
                 if (wifiLock != null && !wifiLock.isHeld()) {
                     try { wifiLock.acquire(); } catch (Throwable ignored) {}
                 }

@@ -1873,7 +1873,7 @@ public class CameraController {
     }
 
     // ImageInfo abre un cursor (1 MB de memoria compartida) y una ficha nativa por foto y no ofrece forma de cerrarlos.
-    // Si se dejan al recolector, unos pocos listados de la galeria agotan la memoria y la camara entera se cuelga.
+    // Si se dejan al recolector, cada listado de la galeria acumula unos 100 MB de memoria virtual.
     private void releaseImageInfo(ImageInfo info) {
         if (info == null) return;
         try {
