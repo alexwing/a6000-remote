@@ -5,8 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.hardware.Camera;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
@@ -33,7 +31,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -1934,16 +1931,15 @@ public class CameraController {
             if (info == null) return null;
             if ("full".equals(size)) return info.getFullImage();
             if ("preview".equals(size)) {
-                byte[] scaled = extractMpfPreview(info);
-                if (scaled == null) {
-                    scaled = decodeResampledPreview(info);
-                }
-                if (scaled != null) {
+                byte[] embedded = extractMpfPreview(info);
+                if (embedded != null) {
                     synchronized (previewCacheLock) {
-                        previewCache.put(id, scaled);
+                        previewCache.put(id, embedded);
                     }
-                    return new ByteArrayInputStream(scaled);
+                    return new ByteArrayInputStream(embedded);
                 }
+                // Sin vista previa incrustada (fotos editadas) reduce el navegador: descodificar aqui un JPEG progresivo
+                // de 24 MP pide mas de 70 MB y cuelga la camara entera
                 return info.getFullImage();
             }
             return info.getThumbnail();
@@ -2038,38 +2034,6 @@ public class CameraController {
             }
         }
         return null;
-    }
-
-    private byte[] decodeResampledPreview(ImageInfo info) {
-        InputStream is = null;
-        Bitmap bmp = null;
-        try {
-            is = info.getFullImage();
-            if (is == null) return null;
-            int w = info.getWidth();
-            int sample = 4;
-            if (w > 0 && w <= 1800) sample = 1;
-            else if (w > 1800 && w <= 3400) sample = 2;
-
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            bmp = BitmapFactory.decodeStream(is, null, opts);
-            if (bmp == null) return null;
-
-            ByteArrayOutputStream baos = new ByteArrayOutputStream(131072);
-            bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos);
-            return baos.toByteArray();
-        } catch (Throwable t) {
-            return null;
-        } finally {
-            if (bmp != null) {
-                try { bmp.recycle(); } catch (Throwable ignored) {}
-            }
-            if (is != null) {
-                try { is.close(); } catch (Throwable ignored) {}
-            }
-        }
     }
 
     private void reopenCameraAfterMediaOp(final SurfaceHolder savedHolder) {
