@@ -27,6 +27,7 @@ import com.sony.scalar.hardware.CameraEx;
 import com.sony.scalar.hardware.CameraSequence;
 import com.sony.scalar.hardware.DeviceBuffer;
 import com.sony.scalar.hardware.DeviceMemory;
+import com.sony.scalar.media.AvindexContentInfo;
 import com.sony.scalar.provider.AvindexStore;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -36,6 +37,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
@@ -1842,8 +1844,9 @@ public class CameraController {
     private JSONObject describePhoto(MediaManager mm, Cursor cursor, SimpleDateFormat fmt) throws Exception {
         JSONObject item = new JSONObject();
         item.put("id", mm.getImageId(cursor));
+        ImageInfo info = null;
         try {
-            ImageInfo info = mm.getImageInfo(cursor);
+            info = mm.getImageInfo(cursor);
             item.put("folder", safeStr(info.getFolder()));
             String filename = safeStr(info.getFilename());
             item.put("filename", filename);
@@ -1863,8 +1866,31 @@ public class CameraController {
         } catch (Throwable t) {
             warnOnce("photoInfo", t);
             item.put("unreadable", true);
+        } finally {
+            releaseImageInfo(info);
         }
         return item;
+    }
+
+    // ImageInfo abre un cursor (1 MB de memoria compartida) y una ficha nativa por foto y no ofrece forma de cerrarlos.
+    // Si se dejan al recolector, unos pocos listados de la galeria agotan la memoria y la camara entera se cuelga.
+    private void releaseImageInfo(ImageInfo info) {
+        if (info == null) return;
+        try {
+            Field f = ImageInfo.class.getDeclaredField("cursor");
+            f.setAccessible(true);
+            ((Cursor) f.get(info)).close();
+        } catch (Throwable t) {
+            warnOnce("release cursor", t);
+        }
+        if (!DeviceInfo.getInstance().isCamera()) return;
+        try {
+            Field f = info.getClass().getDeclaredField("info");
+            f.setAccessible(true);
+            ((AvindexContentInfo) f.get(info)).recycle();
+        } catch (Throwable t) {
+            warnOnce("release info", t);
+        }
     }
 
     // ImageInfo.getDate lanza NullPointerException si la foto no trae fecha
@@ -1895,18 +1921,19 @@ public class CameraController {
     };
 
     public InputStream openPhotoStream(long id, String size) {
+        ImageInfo info = null;
         try {
-            MediaManager mm = MediaManager.create(appContext);
-            ImageInfo info = mm.getImageInfo(id);
-            if (info == null) return null;
-            if ("full".equals(size)) return info.getFullImage();
             if ("preview".equals(size)) {
                 byte[] cached;
                 synchronized (previewCacheLock) {
                     cached = previewCache.get(id);
                 }
                 if (cached != null) return new ByteArrayInputStream(cached);
-
+            }
+            info = MediaManager.create(appContext).getImageInfo(id);
+            if (info == null) return null;
+            if ("full".equals(size)) return info.getFullImage();
+            if ("preview".equals(size)) {
                 byte[] scaled = extractMpfPreview(info);
                 if (scaled == null) {
                     scaled = decodeResampledPreview(info);
@@ -1922,6 +1949,9 @@ public class CameraController {
             return info.getThumbnail();
         } catch (Throwable t) {
             return null;
+        } finally {
+            // La foto completa se lee por su URI: el flujo sigue valido despues
+            releaseImageInfo(info);
         }
     }
 
