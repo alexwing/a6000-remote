@@ -40,4 +40,5 @@ dependencies {
     implementation 'com.github.ma1co.OpenMemories-Framework:framework:master-SNAPSHOT'
     compileOnly 'com.github.ma1co.OpenMemories-Framework:stubs:master-SNAPSHOT'
     implementation 'com.nanohttpd:nanohttpd:2.1.1'
+    implementation 'com.google.zxing:core:3.3.3'
 }

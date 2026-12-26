@@ -766,10 +766,26 @@ a.btn-sm { display: inline-flex; }
 }
 
 .stepper-val {
+  flex: 1;
+  min-width: 0;
   font-size: var(--fs-xl);
   font-weight: 700;
   text-align: center;
+  white-space: nowrap;
 }
+/* La caja decide el tamaño del valor: "1/4000s" cabe entre los dos botones también en columnas estrechas */
+.stepper-box { container-type: inline-size; }
+@container (max-width: 190px) {
+  .stepper-val { font-size: var(--fs-sm); }
+  .stepper-box .btn-step { width: 36px; }
+}
+
+.net-box {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.net-box p { margin: 0; }
 
 .form-stack {
   display: flex;
@@ -1004,15 +1020,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   background: #070b13;
 }
 
-.photo-tile.is-unreadable { border-style: dashed; cursor: default; }
-.photo-missing {
-  aspect-ratio: 3 / 2;
-  display: grid;
-  place-items: center;
-  background: var(--surface-3);
-  color: var(--muted);
-}
-.photo-missing .icon { width: 28px; height: 28px; }
+.gallery-stale { margin: var(--space-2) 0 0; font-size: var(--fs-xs); }
 
 .photo-meta {
   padding: 7px var(--space-2);

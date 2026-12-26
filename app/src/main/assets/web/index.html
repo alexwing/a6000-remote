@@ -199,6 +199,7 @@
                   <span id="galleryPageInfo" class="soft"></span>
                   <button type="button" id="loadMoreBtn" class="btn-sec btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg><span class="btn-label">Cargar más</span></button>
                 </div>
+                <p id="galleryStale" class="soft gallery-stale" hidden><span id="galleryStaleCount" class="mono">0</span> entradas sin archivo ocultas. Se quitan en la cámara: MENU → Recuperar BD imág.</p>
               </div>
 
               <div id="galleryBulkBar" class="bulk-bar" hidden>
@@ -427,6 +428,10 @@
                 <div><dt>Red Wi-Fi</dt><dd id="sysWifi">--</dd></div>
                 <div><dt>Disparos sesión</dt><dd id="sysShots" class="mono">0</dd></div>
               </dl>
+              <div class="net-box">
+                <p id="netHint" class="soft"></p>
+                <button type="button" id="netBtn" class="btn-sec"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><span class="btn-label">Crear la red de la cámara</span></button>
+              </div>
             </div>
           </div>
         </section>

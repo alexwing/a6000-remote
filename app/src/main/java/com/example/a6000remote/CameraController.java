@@ -1480,7 +1480,17 @@ public class CameraController {
         return res;
     }
 
+    // Con la red propia WifiManager no informa de nada: MainActivity indica aqui su nombre (null = red de casa)
+    private volatile String ownSsid = null;
+    private volatile int ownStations = 0;
+
+    public void setOwnNetwork(String ssid, int stations) {
+        ownSsid = ssid;
+        ownStations = stations;
+    }
+
     public String getWifiIp() {
+        if (ownSsid != null) return ownSsid.length() > 0 ? OwnNetwork.IP : "0.0.0.0";
         try {
             WifiManager wm = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
             if (wm != null) {
@@ -1494,6 +1504,7 @@ public class CameraController {
     }
 
     public String getWifiSsid() {
+        if (ownSsid != null) return ownSsid;
         try {
             WifiManager wm = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
             if (wm != null) {
@@ -1541,6 +1552,10 @@ public class CameraController {
             root.put("wifiSsid", getWifiSsid());
             root.put("ip", getWifiIp());
             root.put("port", port);
+            JSONObject netObj = new JSONObject();
+            netObj.put("own", ownSsid != null);
+            netObj.put("stations", ownStations);
+            root.put("network", netObj);
 
             JSONObject previewObj = new JSONObject();
             previewObj.put("available", liveSeqRunning || shooting || mediaBusy);

@@ -289,6 +289,23 @@
   }
 
   var lastShotTotal = -1;
+  var ownNetwork = false;
+
+  document.getElementById("netBtn").addEventListener("click", async function (e) {
+    var btn = e.currentTarget;
+    var toOwn = !ownNetwork;
+    btn.disabled = true;
+    try {
+      var res = await fetch("/api/network?mode=" + (toOwn ? "own" : "home"), { method: "POST", headers: { "X-A6000-Remote": "1" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setFeedback(toOwn
+        ? "Mira la pantalla de la cámara y escanea el QR. Si nadie se conecta en 3 minutos, vuelve a la Wi-Fi anterior."
+        : "La cámara vuelve a la Wi-Fi de casa.");
+    } catch (err) {
+      setFeedback("No se pudo cambiar de red", true);
+    }
+    setTimeout(function () { btn.disabled = false; }, 3000);
+  });
 
   async function refreshStatus() {
     var connPill = document.getElementById("connPill");
@@ -381,6 +398,11 @@
       document.getElementById("sysFw").textContent = st.firmware || "--";
       document.getElementById("sysSerial").textContent = st.serial || "--";
       document.getElementById("sysWifi").textContent = st.wifiSsid || "--";
+      ownNetwork = !!(st.network && st.network.own);
+      document.getElementById("netHint").textContent = ownNetwork
+        ? "Conectado a la red de la cámara. Al volver a la Wi-Fi de casa, conecta también este dispositivo a ella."
+        : "Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara.";
+      setBtn(document.getElementById("netBtn"), ownNetwork ? "Volver a la Wi-Fi de casa" : "Crear la red de la cámara", "i-wifi");
       var shotTotal = (st.shot && st.shot.total) || 0;
       document.getElementById("sysShots").textContent = String(shotTotal);
       if (lastShotTotal >= 0 && shotTotal > lastShotTotal) awaitNewPhotos(shotTotal - lastShotTotal);
@@ -1410,16 +1432,17 @@
 
   function updateGallerySummary() {
     var freeStr = formatBytes(galleryFreeBytes);
-    var countStr = galleryTotal + " foto" + (galleryTotal === 1 ? "" : "s");
+    var unreadable = galleryPhotos.length - readablePhotos().length;
+    var count = galleryTotal - unreadable;
+    var countStr = count + " foto" + (count === 1 ? "" : "s");
     document.getElementById("gallerySummary").textContent = freeStr ? (countStr + " · " + freeStr) : countStr;
 
     var pager = document.getElementById("galleryPager");
     var hasMore = galleryPhotos.length < galleryTotal;
-    var unreadable = galleryPhotos.length - readablePhotos().length;
     pager.hidden = galleryTotal === 0;
-    document.getElementById("galleryPageInfo").textContent =
-      "Mostrando " + galleryPhotos.length + " de " + galleryTotal +
-      (unreadable ? " · " + unreadable + " ilegible" + (unreadable === 1 ? "" : "s") : "");
+    document.getElementById("galleryPageInfo").textContent = "Mostrando " + readablePhotos().length + " de " + count;
+    document.getElementById("galleryStale").hidden = !unreadable;
+    document.getElementById("galleryStaleCount").textContent = unreadable;
     document.getElementById("loadMoreBtn").hidden = !hasMore;
   }
 
@@ -1491,7 +1514,9 @@
     dlgMeta.textContent =
       (p.date || "--") + " · " + p.width + "×" + p.height + " · " +
       Math.round(p.focalLength || 0) + "mm · f/" + p.aperture + " · " + formatShutter(p.exposureTime) + " · ISO " + p.iso;
-    dlgIndexBadge.textContent = (idx + 1) + " / " + Math.max(galleryTotal, galleryPhotos.length);
+    var readable = readablePhotos();
+    dlgIndexBadge.textContent = (readable.indexOf(galleryPhotos[idx]) + 1) + " / " +
+      Math.max(galleryTotal - (galleryPhotos.length - readable.length), readable.length);
     dlgPrevBtn.disabled = idx <= 0;
     dlgNextBtn.disabled = idx >= galleryPhotos.length - 1 && galleryPhotos.length >= galleryTotal;
     var fname = p.filename || ("DSC_" + p.id + ".jpg");
@@ -1711,22 +1736,14 @@
     var grid = document.getElementById("photosGrid");
     grid.innerHTML = "";
     grid.removeAttribute("aria-busy");
-    if (!galleryPhotos.length) {
+    if (!readablePhotos().length) {
       grid.innerHTML = emptyState("i-image", "Sin capturas en la SD.");
       return;
     }
     galleryPhotos.forEach(function (p, idx) {
+      if (p.unreadable) return; // entrada del índice sin archivo: se cuenta en el pie de la galería
       var btn = document.createElement("button");
       btn.type = "button";
-      if (p.unreadable) {
-        // Sin miniatura ni datos: no se abre ni se selecciona, para no borrar a ciegas algo que no se ve
-        btn.className = "photo-tile is-unreadable";
-        btn.disabled = true;
-        btn.innerHTML = '<span class="photo-missing">' + iconSvg("i-alert-circle") + "</span>" +
-          '<div class="photo-meta"><strong>#' + p.id + '</strong><span class="soft">Ilegible</span></div>';
-        grid.appendChild(btn);
-        return;
-      }
       btn.className = "photo-tile" + (selectedIds[p.id] ? " is-selected" : "");
 
       if (selectMode || selectedIds[p.id]) {
@@ -1826,6 +1843,11 @@
       updateBulkUi();
       updateGallerySummary();
       renderGallery();
+      // Página con pocas fotos reales: seguir, o quedaría casi vacía y con un total engañoso
+      var missing = list.filter(function (p) { return p.unreadable; }).length;
+      if (missing && missing * 2 >= list.length && galleryPhotos.length < galleryTotal) {
+        await loadPhotos(true);
+      }
     } catch (e) {
       if (!append) {
         grid.removeAttribute("aria-busy");

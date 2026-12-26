@@ -16,11 +16,23 @@ public class RemoteServer extends NanoHTTPD {
 
     private final Context appContext;
     private final CameraController controller;
+    private final NetworkSwitch networkSwitch;
+    private volatile long lastPageAtMs = 0;
 
-    public RemoteServer(Context context, CameraController controller) {
+    public interface NetworkSwitch {
+        /** fallbackSec > 0: vuelve a la red anterior si nadie se conecta en ese tiempo. */
+        void requestNetwork(boolean own, int fallbackSec);
+    }
+
+    public RemoteServer(Context context, CameraController controller, NetworkSwitch networkSwitch) {
         super(PORT);
         this.appContext = context.getApplicationContext();
         this.controller = controller;
+        this.networkSwitch = networkSwitch;
+    }
+
+    public long getLastPageAtMs() {
+        return lastPageAtMs;
     }
 
     @Override
@@ -46,6 +58,7 @@ public class RemoteServer extends NanoHTTPD {
             }
 
             if ("/".equals(uri) || "/index.html".equals(uri)) {
+                lastPageAtMs = System.currentTimeMillis();
                 return serveAsset("web/index.html", "text/html; charset=utf-8");
             }
             if ("/remote.css".equals(uri)) {
@@ -149,6 +162,16 @@ public class RemoteServer extends NanoHTTPD {
                 return jsonResponse(controller.stopTimelapse().toString());
             }
 
+            if ("/api/network".equals(uri)) {
+                String mode = parms.get("mode");
+                if (!"own".equals(mode) && !"home".equals(mode)) {
+                    return jsonError(Response.Status.BAD_REQUEST, "mode debe ser own o home");
+                }
+                int fallback = Math.max(30, Math.min(600, parseInt(parms.get("fallback"), 180)));
+                networkSwitch.requestNetwork("own".equals(mode), fallback);
+                return jsonResponse("{\"ok\":true}");
+            }
+
             if ("/api/photos".equals(uri)) {
                 int offset = Math.max(0, parseInt(parms.get("offset"), 0));
                 int limit = Math.max(1, Math.min(60, parseInt(parms.get("limit"), 24)));
@@ -233,7 +256,7 @@ public class RemoteServer extends NanoHTTPD {
         return "/api/shoot".equals(uri) || "/api/af".equals(uri) || "/api/zoom".equals(uri)
                 || "/api/touchaf".equals(uri) || "/api/magnify".equals(uri)
                 || "/api/aperture".equals(uri) || "/api/shutter".equals(uri)
-                || "/api/setting".equals(uri)
+                || "/api/setting".equals(uri) || "/api/network".equals(uri)
                 || "/api/timelapse/start".equals(uri) || "/api/timelapse/stop".equals(uri)
                 || "/api/photo/delete".equals(uri) || "/api/photo/rotate".equals(uri);
     }

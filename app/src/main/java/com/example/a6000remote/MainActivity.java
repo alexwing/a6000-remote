@@ -35,7 +35,8 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 public class MainActivity extends Activity implements SurfaceHolder.Callback,
-        CameraController.StatusListener, CameraController.SurfaceHost {
+        CameraController.StatusListener, CameraController.SurfaceHost,
+        RemoteServer.NetworkSwitch {
     private static final String TAG = "A6000Remote";
 
     private DisplayManager displayManager;
@@ -56,6 +57,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
     private volatile boolean adbRunning = false;
     private volatile HandlerThread hudThread;
     private volatile Handler hudHandler;
+    private static final String PREFS = "red";
+    private static final String PREF_OWN = "propia";
+    private OwnNetwork ownNetwork;
+    private ConnectPanel connectPanel;
+    private long panelOpenedAtMs = 0;
+    private int panelStep = 0; // 0 automatico, 1 QR de la Wi-Fi, 2 QR de la web
+    private long fallbackAtMs = 0;
     private int noIpTicks = 0;
     private long lastWifiResetAtMs = 0;
 
@@ -75,7 +83,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         controller = new CameraController(this);
         controller.setStatusListener(this);
         controller.setSurfaceHost(this);
-        server = new RemoteServer(this, controller);
+        server = new RemoteServer(this, controller, this);
+        ownNetwork = new OwnNetwork(this);
         wifiManager = (WifiManager) getSystemService(Context.WIFI_SERVICE);
         wifiReceiver = new BroadcastReceiver() {
             @Override
@@ -138,7 +147,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         bottomCard.setPadding(14, 8, 14, 8);
 
         eventView = new TextView(this);
-        eventView.setText("MENU: Salir  |  Disparador: Foto");
+        eventView.setText("MENU: Salir  |  Fn: Conectar movil");
         eventView.setTextColor(Color.rgb(74, 222, 128));
         eventView.setTextSize(13f);
         bottomCard.addView(eventView);
@@ -148,6 +157,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP));
         root.addView(bottomCard, bottomLp);
+
+        connectPanel = new ConnectPanel(this);
+        connectPanel.setVisibility(View.GONE);
+        root.addView(connectPanel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
     }
@@ -193,7 +208,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         registerReceiver(wifiReceiver, wf);
 
         ensureAdbRunning();
-        applyStaticIpOnce();
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_OWN, false)) {
+            setOwnNetwork(true, 0);
+        } else {
+            applyStaticIpOnce();
+        }
 
         controller.openCamera();
         if (surfaceReady) {
@@ -217,6 +236,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         uiHandler.removeCallbacks(refreshHudRunnable);
         stopHudThread();
         try { unregisterReceiver(wifiReceiver); } catch (Throwable ignored) {}
+        ownNetwork.stop();
+        controller.setOwnNetwork(null, 0);
         setAutoPowerOffMode(true);
 
         if (wifiLock != null && wifiLock.isHeld()) {
@@ -261,7 +282,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onCameraEvent(String summary) {
         if (eventView != null) {
-            eventView.setText(summary + "  |  MENU: Salir");
+            eventView.setText(summary + "  |  MENU: Salir  |  Fn: Conectar");
         }
     }
 
@@ -330,11 +351,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
 
     private void updateHud() {
         try {
+            if (ownNetwork.isActive()) {
+                updateOwnNetwork();
+                return;
+            }
+            updatePanel();
             String ip = controller.getWifiIp();
             String ssid = controller.getWifiSsid();
             if ("0.0.0.0".equals(ip)) {
                 noIpTicks++;
-                urlView.setText("Conectando Wi-Fi (" + noIpTicks + "s)" + (ssid.length() > 0 ? " " + ssid : "") + "...");
+                urlView.setText("Conectando Wi-Fi (" + noIpTicks + "s)" + (ssid.length() > 0 ? " " + ssid : "") + "..."
+                        + (noIpTicks > 10 ? "  Fn: red propia" : ""));
                 if (wifiManager != null) {
                     if (wifiManager.getWifiState() == WifiManager.WIFI_STATE_DISABLED) {
                         wifiManager.setWifiEnabled(true);
@@ -366,9 +393,135 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         } catch (Throwable ignored) {}
     }
 
+    private void updateOwnNetwork() {
+        ownNetwork.tick();
+        controller.setOwnNetwork(ownNetwork.getSsid(), ownNetwork.getStationCount());
+        if (ownNetwork.getStationCount() > 0) {
+            fallbackAtMs = 0;
+        } else if (fallbackAtMs > 0 && System.currentTimeMillis() > fallbackAtMs) {
+            setOwnNetwork(false, 0);
+            onCameraEvent("Nadie se ha conectado: vuelve la red anterior");
+            return;
+        }
+        urlView.setText(ownNetwork.isReady()
+                ? "http://" + OwnNetwork.IP + ":" + RemoteServer.PORT + "  (" + ownNetwork.getSsid() + ")"
+                : ownNetwork.getError().length() > 0 ? ownNetwork.getError() : "Creando la red de la camara...");
+        updatePanel();
+    }
+
+    // Cambia entre la red de casa y la de la camara. fallbackSec > 0 solo cuando se pide desde la web.
+    private void setOwnNetwork(boolean own, int fallbackSec) {
+        // Con vuelta automatica no se guarda: es una prueba hasta que se elige en la camara
+        if (fallbackSec == 0) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_OWN, own).commit();
+        }
+        fallbackAtMs = own && fallbackSec > 0 ? System.currentTimeMillis() + fallbackSec * 1000L : 0;
+        noIpTicks = 0;
+        if (own) {
+            ownNetwork.start();
+            controller.setOwnNetwork(ownNetwork.getSsid(), ownNetwork.getStationCount());
+            openPanel();
+        } else {
+            ownNetwork.stop();
+            controller.setOwnNetwork(null, 0);
+            // Tras cerrar el grupo, reconnect() no recupera la red de casa: hay que reiniciar la Wi-Fi
+            try { wifiManager.setWifiEnabled(false); } catch (Throwable ignored) {}
+            uiHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try { wifiManager.setWifiEnabled(true); } catch (Throwable ignored) {}
+                }
+            }, 1200L);
+            updatePanel();
+        }
+    }
+
+    @Override
+    public void requestNetwork(final boolean own, final int fallbackSec) {
+        // Margen para que la respuesta HTTP salga antes de cortar la red
+        uiHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                setOwnNetwork(own, own ? fallbackSec : 0);
+            }
+        }, 800L);
+    }
+
+    private boolean isPanelOpen() {
+        return connectPanel.getVisibility() == View.VISIBLE;
+    }
+
+    private void openPanel() {
+        panelOpenedAtMs = System.currentTimeMillis();
+        panelStep = 0;
+        connectPanel.setVisibility(View.VISIBLE);
+        updatePanel();
+    }
+
+    private void closePanel() {
+        connectPanel.setVisibility(View.GONE);
+    }
+
+    private void updatePanel() {
+        if (!isPanelOpen()) return;
+        if (server.getLastPageAtMs() > panelOpenedAtMs) {
+            closePanel(); // el movil ya ha abierto la web
+            return;
+        }
+        String url = "http://" + controller.getWifiIp() + ":" + RemoteServer.PORT;
+        if (!ownNetwork.isActive()) {
+            String keys = "Centro: crear la red de la camara\nMENU: cerrar";
+            if ("0.0.0.0".equals(controller.getWifiIp())) {
+                connectPanel.show("", "Sin conexion Wi-Fi", "Fuera de casa, la camara puede crear su propia red.", keys);
+            } else {
+                connectPanel.show(url, "Abre el mando", "Con el movil en la red " + controller.getWifiSsid()
+                        + ", escanea el codigo.\n\n" + url, keys);
+            }
+            return;
+        }
+        String back = "Centro: volver a la Wi-Fi de casa\nMENU: cerrar";
+        if (ownNetwork.getError().length() > 0) {
+            connectPanel.show("", "No se pudo crear la red", ownNetwork.getError(), "Derecha: reintentar\n" + back);
+        } else if (!ownNetwork.isReady()) {
+            connectPanel.show("", "Creando la red...", "Suele tardar unos segundos.", back);
+        } else if (panelStep == 2 || (panelStep == 0 && ownNetwork.getStationCount() > 0)) {
+            connectPanel.show(url, "2. Abre el mando", "Escanea este codigo.\n\n" + url,
+                    "Izquierda: ver el codigo Wi-Fi\n" + back);
+        } else {
+            connectPanel.show(OwnNetwork.wifiQr(ownNetwork.getSsid(), ownNetwork.getPassword()),
+                    "1. Conecta el movil", "Escanea este codigo.\n\nRed: " + ownNetwork.getSsid()
+                            + "\nClave: " + ownNetwork.getPassword(),
+                    "Derecha: ver el codigo de la web\n" + back);
+        }
+    }
+
+    private boolean onPanelKey(int scan) {
+        if (scan == ScalarInput.ISV_KEY_ENTER) {
+            setOwnNetwork(!ownNetwork.isActive(), 0);
+            if (!isPanelOpen()) openPanel();
+        } else if (scan == ScalarInput.ISV_KEY_LEFT) {
+            panelStep = 1;
+        } else if (scan == ScalarInput.ISV_KEY_RIGHT) {
+            if (ownNetwork.getError().length() > 0) ownNetwork.retry();
+            else panelStep = 2;
+        } else if (scan == ScalarInput.ISV_KEY_MENU || scan == ScalarInput.ISV_KEY_SK1
+                || scan == ScalarInput.ISV_KEY_FN) {
+            closePanel();
+        } else {
+            return false;
+        }
+        updatePanel();
+        return true;
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         int scan = event.getScanCode();
+        if (isPanelOpen() && onPanelKey(scan)) return true;
+        if (scan == ScalarInput.ISV_KEY_FN) {
+            openPanel();
+            return true;
+        }
         if (scan == ScalarInput.ISV_KEY_MENU || scan == ScalarInput.ISV_KEY_SK1
                 || keyCode == KeyEvent.KEYCODE_MENU) {
             finish();
