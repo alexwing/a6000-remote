@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.a6000remote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.a6000remote"
+        minSdk 10
+        targetSdk 10
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    signingConfigs {
+        debug {
+            enableV1Signing true
+            enableV2Signing false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'com.github.ma1co.OpenMemories-Framework:framework:master-SNAPSHOT'
+    compileOnly 'com.github.ma1co.OpenMemories-Framework:stubs:master-SNAPSHOT'
+    implementation 'com.nanohttpd:nanohttpd:2.1.1'
+}

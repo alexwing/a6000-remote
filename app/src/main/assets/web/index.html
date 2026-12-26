@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var s = localStorage.getItem("color-scheme");
+      if (s === "light" || s === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (e) {}
+  </script>
+  <title>ILCE-6000 · Control Remoto</title>
+  <link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-izq">
+      <div class="marca">
+        <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--accent)"/>
+          <rect x="6" y="10" width="20" height="14" rx="3" fill="none" stroke="#fff" stroke-width="2"/>
+          <circle cx="16" cy="17" r="4" fill="none" stroke="#fff" stroke-width="2"/>
+          <circle cx="22.5" cy="13.2" r="1.1" fill="#fff"/>
+        </svg>
+        <span class="marca-titulo">ILCE-6000 <span class="marca-sub">Control Remoto</span></span>
+      </div>
+    </div>
+    <div class="topbar-der">
+      <div id="connPill" class="estado-pill">
+        <span class="estado-dot" aria-hidden="true"></span>
+        <span id="connText" class="mono">Conectando...</span>
+      </div>
+      <div class="meta-pill mono" id="batPill" title="Batería">Bat --%</div>
+      <button type="button" id="themeBtn" class="btn-icon" aria-label="Cambiar tema claro/oscuro" title="Cambiar tema">
+        <span class="theme-label-dark">Tema claro</span>
+        <span class="theme-label-light">Tema oscuro</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="grid-main">
+      <!-- Columna izquierda: Visor en vivo + Controles de disparo + Galeria -->
+      <div class="col-primary">
+        <section class="card" aria-labelledby="hdr-visor">
+          <div class="card-head">
+            <div>
+              <h2 id="hdr-visor">Visor en vivo</h2>
+              <p class="card-sub mono" id="lensText">Objetivo: --</p>
+            </div>
+            <div class="head-actions">
+              <span id="fpsBadge" class="badge mono">-- fps</span>
+              <button type="button" id="liveToggleBtn" class="btn-sec btn-sm">Pausar visor</button>
+              <button type="button" id="fullscreenBtn" class="btn-sec btn-sm">Pantalla completa</button>
+            </div>
+          </div>
+
+          <div class="visor-wrap">
+            <img id="previewImg" alt="Vista previa en vivo de la Sony ILCE-6000" class="visor-img" hidden>
+            <div id="previewEmpty" class="visor-empty">
+              <p class="mono" id="previewMsg">Esperando señal de Live View...</p>
+            </div>
+            <div class="visor-hud mono" id="hudOverlay">
+              <span id="hudAp">f/--</span>
+              <span id="hudSs">--</span>
+              <span id="hudIso">ISO --</span>
+              <span id="hudEv">EV --</span>
+            </div>
+            <div class="fs-ui" id="fsUi">
+              <button type="button" id="fsExitBtn" class="fs-btn fs-exit" aria-label="Salir de pantalla completa">&#x2715;</button>
+              <div class="fs-side">
+                <button type="button" id="fsZoomTeleBtn" class="fs-btn" aria-label="Zoom más">+</button>
+                <button type="button" id="fsAfBtn" class="fs-btn fs-af" aria-label="Enfocar">AF</button>
+                <button type="button" id="fsShootBtn" class="fs-shutter" aria-label="Hacer foto"></button>
+                <button type="button" id="fsZoomWideBtn" class="fs-btn" aria-label="Zoom menos">&minus;</button>
+              </div>
+              <div class="fs-flash" id="fsFlash"></div>
+            </div>
+          </div>
+
+          <div class="shutter-bar">
+            <button type="button" id="afBtn" class="btn-sec">Enfocar (AF)</button>
+            <button type="button" id="shootAfBtn" class="btn-primary">AF + Disparar</button>
+            <button type="button" id="shootBtn" class="btn-sec">Disparo directo</button>
+            <div class="zoom-group" role="group" aria-label="Zoom motorizado SELP1650">
+              <button type="button" id="zoomWideBtn" class="btn-sec btn-sm btn-zoom" title="Mantén pulsado o haz clic para abrir ángulo">Zoom -</button>
+              <select id="zoomSpeedSelect" class="zoom-speed" aria-label="Velocidad de zoom" title="Velocidad del zoom motorizado">
+                <option value="25">Lento</option>
+                <option value="50" selected>Normal</option>
+                <option value="90">Rápido</option>
+              </select>
+              <button type="button" id="zoomTeleBtn" class="btn-sec btn-sm btn-zoom" title="Mantén pulsado o haz clic para acercar zoom">Zoom +</button>
+            </div>
+          </div>
+          <p id="actionFeedback" class="feedback mono" aria-live="polite">Listo</p>
+        </section>
+
+        <section class="card" aria-labelledby="hdr-galeria">
+          <div class="card-head">
+            <div>
+              <h2 id="hdr-galeria">Galería de capturas (SD)</h2>
+              <p class="card-sub mono" id="gallerySummary">Cargando capturas...</p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="sortPhotosBtn" class="btn-sec btn-sm" title="Alternar orden">Más recientes</button>
+              <button type="button" id="selectModeBtn" class="btn-sec btn-sm">Seleccionar</button>
+              <button type="button" id="refreshPhotosBtn" class="btn-sec btn-sm">Actualizar</button>
+            </div>
+          </div>
+
+          <div id="galleryBulkBar" class="bulk-bar" hidden>
+            <span id="bulkCountText" class="mono">0 seleccionadas</span>
+            <div class="head-actions">
+              <button type="button" id="selectAllBtn" class="btn-sec btn-sm">Todas</button>
+              <button type="button" id="clearSelBtn" class="btn-sec btn-sm">Ninguna</button>
+              <button type="button" id="bulkDownloadBtn" class="btn-sec btn-sm" disabled>Descargar</button>
+              <button type="button" id="bulkDeleteBtn" class="btn-danger btn-sm" disabled>Eliminar</button>
+            </div>
+          </div>
+
+          <div id="photosGrid" class="photos-grid">
+            <p class="soft mono">Cargando capturas...</p>
+          </div>
+
+          <div id="galleryPager" class="gallery-pager" hidden>
+            <span id="galleryPageInfo" class="soft mono"></span>
+            <button type="button" id="loadMoreBtn" class="btn-sec btn-sm">Cargar más</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Columna derecha: Exposicion + Ajustes + Timelapse -->
+      <aside class="col-side">
+        <section class="card" aria-labelledby="hdr-exp">
+          <div class="card-head">
+            <div>
+              <h2 id="hdr-exp">Exposición</h2>
+              <p class="card-sub mono" id="modeBadge">Modo: --</p>
+            </div>
+          </div>
+
+          <div class="stepper-grid">
+            <div class="stepper-box">
+              <span class="stepper-label">Apertura</span>
+              <div class="stepper-row">
+                <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=-1" aria-label="Abrir diafragma">-</button>
+                <strong id="valAp" class="mono stepper-val">f/--</strong>
+                <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=1" aria-label="Cerrar diafragma">+</button>
+              </div>
+            </div>
+
+            <div class="stepper-box">
+              <span class="stepper-label">Velocidad</span>
+              <div class="stepper-row">
+                <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=-1" aria-label="Velocidad más lenta">-</button>
+                <strong id="valSs" class="mono stepper-val">--</strong>
+                <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=1" aria-label="Velocidad más rápida">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-stack">
+            <div class="field">
+              <div class="field-row">
+                <label for="evRange">Compensación EV</label>
+                <span id="evVal" class="mono">0</span>
+              </div>
+              <input type="range" id="evRange" min="-6" max="6" step="1" value="0">
+            </div>
+
+            <div class="field">
+              <label for="isoSelect">Sensibilidad ISO</label>
+              <select id="isoSelect" data-setting="iso"></select>
+            </div>
+
+            <div class="field">
+              <label for="wbSelect">Balance de blancos</label>
+              <select id="wbSelect" data-setting="wb"></select>
+            </div>
+
+            <div class="field">
+              <label for="focusSelect">Modo de enfoque</label>
+              <select id="focusSelect" data-setting="focusMode"></select>
+            </div>
+
+            <div class="field">
+              <label for="driveSelect">Modo de manejo (Drive)</label>
+              <select id="driveSelect" data-setting="driveMode"></select>
+            </div>
+
+            <div class="field">
+              <label for="colorSelect">Estilo creativo</label>
+              <select id="colorSelect" data-setting="colorMode"></select>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="hdr-tl">
+          <div class="card-head">
+            <div>
+              <h2 id="hdr-tl">Intervalómetro</h2>
+              <p class="card-sub">Serie automática desde la cámara</p>
+            </div>
+            <span id="tlStateBadge" class="badge">Inactivo</span>
+          </div>
+
+          <div class="tl-fields">
+            <div class="field">
+              <label for="tlInterval">Intervalo (seg)</label>
+              <input type="number" id="tlInterval" min="2" max="3600" value="5">
+            </div>
+            <div class="field">
+              <label for="tlCount">Nº fotos (0 = ∞)</label>
+              <input type="number" id="tlCount" min="0" max="9999" value="10">
+            </div>
+          </div>
+
+          <div class="tl-progress-wrap">
+            <div class="field-row">
+              <span class="soft">Progreso</span>
+              <span id="tlProgressText" class="mono">0 / 0</span>
+            </div>
+            <progress id="tlProgress" max="100" value="0">0%</progress>
+          </div>
+
+          <div class="tl-actions">
+            <button type="button" id="tlStartBtn" class="btn-primary">Iniciar serie</button>
+            <button type="button" id="tlStopBtn" class="btn-danger" disabled>Detener</button>
+          </div>
+        </section>
+
+        <section class="card card-compact" aria-labelledby="hdr-sys">
+          <h2 id="hdr-sys">Dispositivo</h2>
+          <dl class="kv-list mono">
+            <div><dt>Modelo</dt><dd id="sysModel">--</dd></div>
+            <div><dt>Firmware</dt><dd id="sysFw">--</dd></div>
+            <div><dt>Serie</dt><dd id="sysSerial">--</dd></div>
+            <div><dt>Red Wi-Fi</dt><dd id="sysWifi">--</dd></div>
+            <div><dt>Disparos sesión</dt><dd id="sysShots">0</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="photoDialog" class="photo-dialog" closedby="any" aria-labelledby="dlgTitle">
+    <div class="dlg-head">
+      <div class="dlg-title-wrap">
+        <h1 id="dlgTitle" class="mono">DSC</h1>
+        <p id="dlgMeta" class="soft mono"></p>
+      </div>
+      <div class="head-actions">
+        <span id="dlgIndexBadge" class="badge mono">1 / 1</span>
+        <button type="button" id="dlgFullResBtn" class="btn-sec btn-sm" title="Cargar archivo completo de 24 MP">24 MP</button>
+        <button type="button" id="dlgRotateBtn" class="btn-sec btn-sm" title="Rotar 90 grados">Rotar 90°</button>
+        <a id="dlgDownload" class="btn-primary btn-sm" download>Descargar</a>
+        <button type="button" id="dlgDeleteBtn" class="btn-danger btn-sm">Eliminar</button>
+        <button type="button" id="dlgCloseBtn" class="btn-sec btn-sm">Cerrar</button>
+      </div>
+    </div>
+
+    <div id="dlgStage" class="lightbox-stage">
+      <img id="dlgImg" alt="Vista previa completa" draggable="false">
+      <div id="dlgLoading" class="lightbox-loading mono" hidden>Cargando...</div>
+      <button type="button" id="dlgPrevBtn" class="lightbox-nav lightbox-prev" aria-label="Foto anterior" title="Anterior (←)">&#8249;</button>
+      <button type="button" id="dlgNextBtn" class="lightbox-nav lightbox-next" aria-label="Foto siguiente" title="Siguiente (→)">&#8250;</button>
+      <div class="lightbox-zoombar">
+        <button type="button" id="dlgZoomOutBtn" class="btn-sec btn-sm" aria-label="Alejar zoom" title="Alejar (-)">-</button>
+        <button type="button" id="dlgZoomResetBtn" class="btn-sec btn-sm mono" title="Restablecer zoom (0)">100%</button>
+        <button type="button" id="dlgZoomInBtn" class="btn-sec btn-sm" aria-label="Acercar zoom" title="Acercar (+)">+</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirmDeleteDialog" class="confirm-dialog" closedby="any" aria-labelledby="confirmTitle">
+    <form method="dialog" class="confirm-form">
+      <h1 id="confirmTitle">Eliminar captura</h1>
+      <p id="confirmBody" class="soft">Esta acción borrará permanentemente la imagen seleccionada de la tarjeta SD.</p>
+      <div class="confirm-actions">
+        <button type="submit" value="cancel" class="btn-sec" autofocus>Cancelar</button>
+        <button type="submit" value="delete" class="btn-danger">Eliminar de la SD</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/remote.js"></script>
+</body>
+</html>

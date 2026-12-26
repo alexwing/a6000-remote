@@ -1,0 +1,273 @@
+package com.example.a6000remote;
+
+import android.content.Context;
+import fi.iki.elonen.NanoHTTPD;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.Map;
+
+public class RemoteServer extends NanoHTTPD {
+    public static final int PORT = 8080;
+
+    private final Context appContext;
+    private final CameraController controller;
+
+    public RemoteServer(Context context, CameraController controller) {
+        super(PORT);
+        this.appContext = context.getApplicationContext();
+        this.controller = controller;
+    }
+
+    @Override
+    public Response serve(IHTTPSession session) {
+        String uri = session.getUri();
+        if (uri == null) uri = "/";
+        Map<String, String> parms = session.getParms();
+
+        try {
+            if ("/".equals(uri) || "/index.html".equals(uri)) {
+                return serveAsset("web/index.html", "text/html; charset=utf-8");
+            }
+            if ("/remote.css".equals(uri)) {
+                return serveAsset("web/remote.css", "text/css; charset=utf-8");
+            }
+            if ("/remote.js".equals(uri)) {
+                return serveAsset("web/remote.js", "application/javascript; charset=utf-8");
+            }
+
+            if ("/stream.mjpg".equals(uri)) {
+                if (!controller.isLiveStreamReady() && !controller.isShooting()) {
+                    return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Stream not ready");
+                }
+                Response r = new Response(
+                        Response.Status.OK,
+                        "multipart/x-mixed-replace; boundary=a6000frame",
+                        new MjpegStream());
+                r.setChunkedTransfer(true);
+                r.addHeader("Cache-Control", "no-store");
+                return r;
+            }
+
+            if ("/preview.jpg".equals(uri)) {
+                byte[] jpg = controller.getPreviewJpeg();
+                if (jpg == null) {
+                    return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Preview unavailable");
+                }
+                Response r = new Response(Response.Status.OK, "image/jpeg", new ByteArrayInputStream(jpg));
+                r.addHeader("Cache-Control", "no-store");
+                return r;
+            }
+
+            if ("/api/status".equals(uri)) {
+                return jsonResponse(controller.buildStatusJson(PORT).toString());
+            }
+
+            if ("/api/shoot".equals(uri)) {
+                boolean af = "1".equals(parms.get("af")) || "true".equals(parms.get("af"));
+                return jsonResponse(controller.triggerShoot(af).toString());
+            }
+
+            if ("/api/af".equals(uri)) {
+                boolean cancel = "1".equals(parms.get("cancel"));
+                return jsonResponse(controller.triggerAutoFocus(cancel).toString());
+            }
+
+            if ("/api/zoom".equals(uri)) {
+                String dir = parms.get("dir");
+                int ms = parms.containsKey("ms") ? parseInt(parms.get("ms"), 0) : 320;
+                int rawSpeed = parseInt(parms.get("speed"), 0);
+                int pct = parseInt(parms.get("pct"), 50);
+                return jsonResponse(controller.controlZoom(dir != null ? dir : "stop", ms, rawSpeed, pct).toString());
+            }
+
+            if ("/api/aperture".equals(uri)) {
+                int delta = parseInt(parms.get("delta"), 0);
+                return jsonResponse(controller.stepAperture(delta).toString());
+            }
+
+            if ("/api/shutter".equals(uri)) {
+                int delta = parseInt(parms.get("delta"), 0);
+                return jsonResponse(controller.stepShutter(delta).toString());
+            }
+
+            if ("/api/setting".equals(uri)) {
+                String key = parms.get("key");
+                String val = parms.get("value");
+                return jsonResponse(controller.applySetting(key, val).toString());
+            }
+
+            if ("/api/timelapse/start".equals(uri)) {
+                int interval = parseInt(parms.get("interval"), 5);
+                int count = parseInt(parms.get("count"), 0);
+                return jsonResponse(controller.startTimelapse(interval, count).toString());
+            }
+
+            if ("/api/timelapse/stop".equals(uri)) {
+                return jsonResponse(controller.stopTimelapse().toString());
+            }
+
+            if ("/api/photos".equals(uri)) {
+                int offset = Math.max(0, parseInt(parms.get("offset"), 0));
+                int limit = Math.max(1, Math.min(60, parseInt(parms.get("limit"), 24)));
+                boolean oldest = "oldest".equals(parms.get("order"));
+                return jsonResponse(controller.listPhotosPage(offset, limit, oldest).toString());
+            }
+
+            if ("/api/photo/delete".equals(uri)) {
+                String idsStr = parms.get("ids");
+                if (idsStr == null || idsStr.length() == 0) {
+                    idsStr = parms.get("id");
+                }
+                if (idsStr == null || idsStr.length() == 0) {
+                    return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing id");
+                }
+                String[] parts = idsStr.split(",");
+                long[] ids = new long[parts.length];
+                int n = 0;
+                for (int i = 0; i < parts.length; i++) {
+                    long v = parseLong(parts[i].trim(), -1L);
+                    if (v >= 0) ids[n++] = v;
+                }
+                long[] clean = new long[n];
+                System.arraycopy(ids, 0, clean, 0, n);
+                return jsonResponse(controller.deletePhotos(clean).toString());
+            }
+
+            if ("/api/photo/rotate".equals(uri)) {
+                long id = parseLong(parms.get("id"), -1L);
+                int deg = parseInt(parms.get("deg"), 90);
+                if (id < 0) {
+                    return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing id");
+                }
+                return jsonResponse(controller.rotatePhoto(id, deg).toString());
+            }
+
+            if ("/api/photo/thumb".equals(uri) || "/api/photo/preview".equals(uri) || "/api/photo/full".equals(uri)) {
+                long id = parseLong(parms.get("id"), -1L);
+                if (id < 0) {
+                    return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing id");
+                }
+                String size = "/api/photo/full".equals(uri) ? "full" : ("/api/photo/preview".equals(uri) ? "preview" : "thumb");
+                InputStream is = controller.openPhotoStream(id, size);
+                if (is == null) {
+                    return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Photo not found");
+                }
+                Response r = new Response(Response.Status.OK, "image/jpeg", is);
+                try {
+                    if (is.available() <= 0) {
+                        r.setChunkedTransfer(true);
+                    }
+                } catch (Throwable ignored) {
+                    r.setChunkedTransfer(true);
+                }
+                if ("full".equals(size) && "1".equals(parms.get("dl"))) {
+                    String fname = parms.get("name");
+                    if (fname == null || fname.length() == 0) fname = "DSC_" + id + ".jpg";
+                    fname = fname.replaceAll("[^A-Za-z0-9._-]", "_");
+                    r.addHeader("Content-Disposition", "attachment; filename=\"" + fname + "\"");
+                }
+                return r;
+            }
+
+            return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found");
+        } catch (Throwable t) {
+            return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Error: " + t.toString());
+        }
+    }
+
+    private Response serveAsset(String path, String mime) {
+        try {
+            InputStream is = appContext.getAssets().open(path);
+            Response r = new Response(Response.Status.OK, mime, is);
+            r.addHeader("Cache-Control", "no-cache");
+            return r;
+        } catch (Exception e) {
+            return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Missing asset: " + path);
+        }
+    }
+
+    private Response jsonResponse(String json) {
+        Response r = new Response(Response.Status.OK, "application/json; charset=utf-8", json);
+        r.addHeader("Cache-Control", "no-store");
+        return r;
+    }
+
+    private static int parseInt(String s, int def) {
+        if (s == null || s.length() == 0) return def;
+        try { return Integer.parseInt(s); } catch (Exception e) { return def; }
+    }
+
+    private static long parseLong(String s, long def) {
+        if (s == null || s.length() == 0) return def;
+        try { return Long.parseLong(s); } catch (Exception e) { return def; }
+    }
+
+    private class MjpegStream extends InputStream {
+        private byte[] cur;
+        private int pos = 0;
+        private boolean closed = false;
+        private boolean firstFrame = true;
+        private long lastFrameAt = 0;
+
+        @Override
+        public int read() {
+            byte[] b = new byte[1];
+            int n = read(b, 0, 1);
+            return n <= 0 ? -1 : (b[0] & 0xFF);
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) {
+            if (closed) return -1;
+            int waitCycles = 0;
+            while (cur == null || pos >= cur.length) {
+                if (closed) return -1;
+                if (!controller.isLiveStreamReady()) {
+                    if (!controller.isShooting() && ++waitCycles > 80) {
+                        return -1;
+                    }
+                    try { Thread.sleep(60); } catch (InterruptedException e) { closed = true; return -1; }
+                    continue;
+                }
+                if (!firstFrame && lastFrameAt > 0) {
+                    long elapsed = System.currentTimeMillis() - lastFrameAt;
+                    if (elapsed < 33L) {
+                        try { Thread.sleep(33L - elapsed); } catch (InterruptedException e) { closed = true; return -1; }
+                    }
+                }
+                byte[] jpg = controller.getPreviewJpeg();
+                if (jpg != null && jpg.length > 0) {
+                    firstFrame = false;
+                    lastFrameAt = System.currentTimeMillis();
+                    byte[] hdr = ("--a6000frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                            + jpg.length + "\r\n\r\n").getBytes();
+                    cur = new byte[hdr.length + jpg.length + 2];
+                    System.arraycopy(hdr, 0, cur, 0, hdr.length);
+                    System.arraycopy(jpg, 0, cur, hdr.length, jpg.length);
+                    cur[cur.length - 2] = '\r';
+                    cur[cur.length - 1] = '\n';
+                    pos = 0;
+                } else {
+                    if (!controller.isShooting() && ++waitCycles > 100) {
+                        return -1;
+                    }
+                    try { Thread.sleep(50); } catch (InterruptedException e) { closed = true; return -1; }
+                }
+            }
+            int avail = cur.length - pos;
+            int n = Math.min(len, avail);
+            System.arraycopy(cur, pos, b, off, n);
+            pos += n;
+            return n;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+            cur = null;
+        }
+    }
+}
