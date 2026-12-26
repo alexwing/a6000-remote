@@ -446,6 +446,7 @@ public class CameraController {
     }
 
     public synchronized void releaseCamera() {
+        stackActive = false;
         stopTimelapse();
         stopPreview();
         currentHolder = null;
@@ -1450,7 +1451,111 @@ public class CameraController {
         return String.valueOf(v);
     }
 
+    // Apilado de enfoque por puntos. La A6000 no deja mover el motor de enfoque desde una app
+    // (focus-drive-supported=false) y se sabe que shiftFocusPosition la bloquea: no usarlo.
+    // En su lugar se enfoca con el AF en cada punto elegido y se dispara sin volver a enfocar.
+    private static final int STACK_MAX_POINTS = 20;
+    private volatile Thread stackThread;
+    private volatile boolean stackActive = false;
+    private volatile int stackTotal = 0;
+    private volatile String stackStates = ""; // un caracter por punto: k foto hecha, f sin foto
+
+    public synchronized JSONObject startFocusStack(String pointsText) {
+        try {
+            String[] parts = pointsText != null && pointsText.length() > 0 ? pointsText.split(";") : new String[0];
+            if (parts.length < 2 || parts.length > STACK_MAX_POINTS) {
+                return stackError("Marca entre 2 y " + STACK_MAX_POINTS + " puntos");
+            }
+            final float[][] points = new float[parts.length][2];
+            for (int i = 0; i < parts.length; i++) {
+                String[] xy = parts[i].split(",");
+                points[i][0] = Float.parseFloat(xy[0]);
+                points[i][1] = Float.parseFloat(xy[1]);
+                if (!(points[i][0] >= 0f && points[i][0] <= 1f && points[i][1] >= 0f && points[i][1] <= 1f)) {
+                    return stackError("Punto fuera de la imagen");
+                }
+            }
+            if (normalCam == null || cameraEx == null) return stackError("Camara no abierta");
+            if (stackThread != null || tlActive || shooting || mediaBusy) return stackError("La camara esta ocupada");
+            Camera.Parameters params = normalCam.getParameters();
+            CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
+            if ("manual".equals(params.getFocusMode())) return stackError("Pon el enfoque en automatico (AF)");
+            if (!"single".equals(mod.getDriveMode()) || mod.getSelfTimer() != 0) {
+                return stackError("Quita la rafaga, el bracketing y el autodisparador");
+            }
+            stackTotal = points.length;
+            stackStates = "";
+            stackActive = true;
+            stackThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    runFocusStack(points);
+                }
+            }, "focus-stack");
+            stackThread.start();
+            return new JSONObject().put("ok", true);
+        } catch (Throwable t) {
+            return stackError("Puntos no validos: " + t.getMessage());
+        }
+    }
+
+    public JSONObject stopFocusStack() {
+        stackActive = false;
+        JSONObject res = new JSONObject();
+        try { res.put("ok", true); } catch (Exception ignored) {}
+        return res;
+    }
+
+    private static JSONObject stackError(String msg) {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", false);
+            res.put("error", msg);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
+    private void runFocusStack(float[][] points) {
+        boolean restoreArea = savedFocusArea == null;
+        try {
+            for (int i = 0; i < points.length && stackActive; i++) {
+                notifyEvent("Apilado: punto " + (i + 1) + "/" + points.length);
+                boolean focused = false;
+                for (int attempt = 0; attempt < 2 && !focused && stackActive; attempt++) {
+                    focused = touchAf(points[i][0], points[i][1], false).optBoolean("focused", false);
+                }
+                if (!stackActive) break;
+                stackStates += focused && stackShoot() ? "k" : "f";
+            }
+        } finally {
+            if (restoreArea) touchAf(0f, 0f, true);
+            stackActive = false;
+            stackThread = null;
+            int done = countStackOk();
+            notifyEvent("Apilado: " + done + " de " + points.length + " fotos");
+        }
+    }
+
+    private boolean stackShoot() {
+        int before = totalShots;
+        if (!triggerShoot(false).optBoolean("ok", false)) return false;
+        // El propio disparo vence a los 8 s; despues hace falta el visor para volver a enfocar
+        long deadline = System.currentTimeMillis() + 15000L;
+        while ((shooting || !liveSeqRunning) && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(50L); } catch (InterruptedException e) { break; }
+        }
+        return totalShots > before;
+    }
+
+    private int countStackOk() {
+        int n = 0;
+        String s = stackStates;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) == 'k') n++;
+        return n;
+    }
+
     public JSONObject startTimelapse(int intervalSec, int count) {
+        if (stackThread != null) return stackError("Apilado de enfoque en curso");
         JSONObject res = new JSONObject();
         try {
             stopTimelapse();
@@ -1575,6 +1680,12 @@ public class CameraController {
             long rem = tlActive && tlNextShotAtMs > 0 ? Math.max(0, tlNextShotAtMs - System.currentTimeMillis()) : 0;
             tlObj.put("nextInMs", rem);
             root.put("timelapse", tlObj);
+
+            JSONObject stObj = new JSONObject();
+            stObj.put("active", stackThread != null);
+            stObj.put("total", stackTotal);
+            stObj.put("states", stackStates);
+            root.put("stack", stObj);
 
             JSONObject shotObj = new JSONObject();
             shotObj.put("shooting", shooting);
@@ -1967,7 +2078,7 @@ public class CameraController {
         JSONObject out = new JSONObject();
         try {
             out.put("ok", false);
-            out.put("error", "Timelapse en curso: detenlo antes de borrar o rotar");
+            out.put("error", "Hay una serie en curso: detenla antes de borrar o rotar");
         } catch (Exception ignored) {}
         return out;
     }
@@ -1976,7 +2087,7 @@ public class CameraController {
         JSONObject out = new JSONObject();
         JSONArray deleted = new JSONArray();
         JSONArray failed = new JSONArray();
-        if (tlActive) return timelapseBusyError();
+        if (tlActive || stackThread != null) return timelapseBusyError();
         final SurfaceHolder savedHolder = currentHolder;
         final boolean isCam = DeviceInfo.getInstance().isCamera();
         mediaBusy = true;
@@ -2044,7 +2155,7 @@ public class CameraController {
 
     public JSONObject rotatePhoto(long id, int deg) {
         JSONObject out = new JSONObject();
-        if (tlActive) return timelapseBusyError();
+        if (tlActive || stackThread != null) return timelapseBusyError();
         final SurfaceHolder savedHolder = currentHolder;
         mediaBusy = true;
         try {

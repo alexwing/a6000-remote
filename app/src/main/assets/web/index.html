@@ -139,6 +139,7 @@
                 <p class="visor-lens" id="lensText">Objetivo: --</p>
                 <canvas id="histCanvas" class="hist-canvas" width="128" height="56" hidden></canvas>
                 <div id="afBox" class="af-box" hidden></div>
+                <div id="stackMarks"></div>
                 <p id="actionFeedback" class="feedback" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span id="feedbackText">Listo</span></p>
                 <div class="visor-hud" id="hudOverlay">
                   <span class="hud-item"><svg class="icon" aria-hidden="true"><use href="#i-aperture"/></svg><span id="hudAp" class="mono">f/--</span></span>
@@ -226,7 +227,7 @@
             <button type="button" role="tab" class="tab" id="tab-focus" data-tab="focus" aria-controls="panel-focus" aria-selected="false" tabindex="-1" aria-label="Enfoque" title="Enfoque"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg></button>
             <button type="button" role="tab" class="tab" id="tab-shoot" data-tab="shoot" aria-controls="panel-shoot" aria-selected="false" tabindex="-1" aria-label="Disparo" title="Disparo"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></button>
             <button type="button" role="tab" class="tab" id="tab-file" data-tab="file" aria-controls="panel-file" aria-selected="false" tabindex="-1" aria-label="Archivo" title="Archivo"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></button>
-            <button type="button" role="tab" class="tab" id="tab-timelapse" data-tab="timelapse" aria-controls="panel-timelapse" aria-selected="false" tabindex="-1" aria-label="Intervalómetro" title="Intervalómetro"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span id="tabTlDot" class="tab-dot" aria-hidden="true" hidden></span></button>
+            <button type="button" role="tab" class="tab" id="tab-timelapse" data-tab="timelapse" aria-controls="panel-timelapse" aria-selected="false" tabindex="-1" aria-label="Series: intervalómetro y apilado" title="Series"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span id="tabTlDot" class="tab-dot" aria-hidden="true" hidden></span></button>
             <button type="button" role="tab" class="tab" id="tab-device" data-tab="device" aria-controls="panel-device" aria-selected="false" tabindex="-1" aria-label="Dispositivo" title="Dispositivo"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></button>
           </div>
           <h2 id="tabTitle" class="tabs-title">Exposición</h2>
@@ -390,7 +391,7 @@
             <!-- 6. Intervalómetro -->
             <div role="tabpanel" class="tabpanel" id="panel-timelapse" aria-labelledby="tab-timelapse" hidden>
               <div class="card-head">
-                <p class="card-sub">Serie automática desde la cámara</p>
+                <h3 class="series-title">Intervalómetro</h3>
                 <span id="tlStateBadge" class="badge"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span class="badge-text">Inactivo</span></span>
               </div>
 
@@ -417,6 +418,20 @@
                 <button type="button" id="tlStartBtn" class="btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Iniciar serie</span></button>
                 <button type="button" id="tlStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Detener</span></button>
               </div>
+
+              <section class="stack-box" aria-labelledby="stackTitle">
+                <h3 class="series-title" id="stackTitle">Apilado de enfoque</h3>
+                <p id="stackHint" class="soft">Marca en el visor puntos a distintas distancias, de cerca a lejos. La cámara enfoca y hace una foto en cada uno. Usa trípode y exposición manual (M), y une las fotos después en el ordenador.</p>
+                <div class="tl-actions">
+                  <button type="button" id="stackPickBtn" class="btn-sec" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span class="btn-label">Marcar puntos</span></button>
+                  <button type="button" id="stackClearBtn" class="btn-sec" disabled><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="btn-label">Quitar puntos</span></button>
+                </div>
+                <p id="stackProgress" class="mono" aria-live="polite">0 puntos</p>
+                <div class="tl-actions">
+                  <button type="button" id="stackStartBtn" class="btn-primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Hacer la serie</span></button>
+                  <button type="button" id="stackStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Detener</span></button>
+                </div>
+              </section>
             </div>
 
             <!-- 7. Dispositivo -->

@@ -162,6 +162,14 @@ public class RemoteServer extends NanoHTTPD {
                 return jsonResponse(controller.stopTimelapse().toString());
             }
 
+            if ("/api/stack/start".equals(uri)) {
+                return jsonResponse(controller.startFocusStack(parms.get("points")).toString());
+            }
+
+            if ("/api/stack/stop".equals(uri)) {
+                return jsonResponse(controller.stopFocusStack().toString());
+            }
+
             if ("/api/network".equals(uri)) {
                 String mode = parms.get("mode");
                 if (!"own".equals(mode) && !"home".equals(mode)) {
@@ -257,6 +265,7 @@ public class RemoteServer extends NanoHTTPD {
                 || "/api/touchaf".equals(uri) || "/api/magnify".equals(uri)
                 || "/api/aperture".equals(uri) || "/api/shutter".equals(uri)
                 || "/api/setting".equals(uri) || "/api/network".equals(uri)
+                || "/api/stack/start".equals(uri) || "/api/stack/stop".equals(uri)
                 || "/api/timelapse/start".equals(uri) || "/api/timelapse/stop".equals(uri)
                 || "/api/photo/delete".equals(uri) || "/api/photo/rotate".equals(uri);
     }

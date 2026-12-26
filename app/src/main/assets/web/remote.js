@@ -380,6 +380,7 @@
         if (window.console) console.warn("updateAdvanced", e);
       }
 
+      updateStack(st);
       var tl = st.timelapse || {};
       var tlBadge = document.getElementById("tlStateBadge");
       setBadge(tlBadge, tl.active ? "Activo" : "Inactivo", tl.active ? "good" : null, "i-timer");
@@ -1177,11 +1178,99 @@
       setFeedback("Desactiva la lupa para enfocar tocando el visor", true);
       return;
     }
+    if (stackPicking) {
+      if (stackPoints.length < 20) stackPoints.push({ x: nx, y: ny });
+      stackStates = "";
+      renderStack();
+      return;
+    }
     lastTouch = { x: nx, y: ny };
     showAfBox(e.clientX, e.clientY, r);
     apiPost("/api/touchaf?x=" + nx.toFixed(4) + "&y=" + ny.toFixed(4)).then(function (data) {
       finishAfBox(!!(data && data.ok && data.focused));
     });
+  });
+
+  // Apilado de enfoque: puntos en coordenadas 0..1 de la imagen, en el orden de disparo
+  var stackPoints = [];
+  var stackPicking = false;
+  var stackActive = false;
+  var stackStates = "";
+
+  function renderStack() {
+    var marks = document.getElementById("stackMarks");
+    var r = previewImg.hidden ? null : visibleImageRect();
+    var wr = visorWrap.getBoundingClientRect();
+    marks.innerHTML = "";
+    if (r) {
+      stackPoints.forEach(function (p, i) {
+        var m = document.createElement("button");
+        var state = stackStates.charAt(i);
+        m.type = "button";
+        m.className = "stack-mark" + (state === "k" ? " is-ok" : state === "f" ? " is-fail" : "");
+        m.textContent = i + 1;
+        m.title = "Quitar el punto " + (i + 1);
+        m.setAttribute("aria-label", m.title);
+        m.disabled = stackActive;
+        m.style.left = (r.left - wr.left + p.x * r.width) + "px";
+        m.style.top = (r.top - wr.top + p.y * r.height) + "px";
+        m.addEventListener("click", function () {
+          stackPoints.splice(i, 1);
+          stackStates = "";
+          renderStack();
+        });
+        marks.appendChild(m);
+      });
+    }
+    var n = stackPoints.length;
+    var ok = stackStates.split("k").length - 1;
+    var fail = stackStates.length - ok;
+    document.getElementById("stackProgress").textContent = stackActive || stackStates
+      ? ok + " de " + n + " fotos" + (fail ? " · " + fail + " sin enfocar o sin foto" : "") + (stackActive ? " · en curso" : "")
+      : n + " punto" + (n === 1 ? "" : "s") + (n === 1 ? " · marca al menos 2" : "");
+    setBtn(document.getElementById("stackPickBtn"), stackPicking ? "Listo" : "Marcar puntos", stackPicking ? "i-check" : "i-crosshair");
+    setPressed(document.getElementById("stackPickBtn"), stackPicking);
+    document.getElementById("stackPickBtn").disabled = stackActive;
+    document.getElementById("stackClearBtn").disabled = stackActive || !n;
+    document.getElementById("stackStartBtn").disabled = stackActive || n < 2;
+    document.getElementById("stackStopBtn").disabled = !stackActive;
+  }
+
+  function updateStack(st) {
+    var s = st.stack || {};
+    var was = stackActive;
+    stackActive = !!s.active;
+    if ((stackActive || was) && s.total === stackPoints.length) stackStates = s.states || "";
+    if (stackActive || was) renderStack();
+  }
+
+  document.getElementById("stackPickBtn").addEventListener("click", function () {
+    stackPicking = !stackPicking;
+    if (stackPicking) {
+      document.getElementById("tab-live").click();
+      visorWrap.scrollIntoView({ block: "nearest" });
+      setFeedback("Toca el visor para añadir puntos, de cerca a lejos");
+    }
+    renderStack();
+  });
+  document.getElementById("stackClearBtn").addEventListener("click", function () {
+    stackPoints = [];
+    stackStates = "";
+    renderStack();
+  });
+  document.getElementById("stackStartBtn").addEventListener("click", async function () {
+    stackPicking = false;
+    stackStates = "";
+    var data = await apiPost("/api/stack/start?points=" + encodeURIComponent(stackPoints.map(function (p) {
+      return p.x.toFixed(4) + "," + p.y.toFixed(4);
+    }).join(";")));
+    stackActive = !!(data && data.ok);
+    renderStack();
+  });
+  document.getElementById("stackStopBtn").addEventListener("click", function () { apiPost("/api/stack/stop"); });
+  window.addEventListener("resize", renderStack);
+  previewImg.addEventListener("load", function () {
+    if (stackPoints.length && !document.getElementById("stackMarks").children.length) renderStack();
   });
 
   document.getElementById("afRestoreBtn").addEventListener("click", function () {
