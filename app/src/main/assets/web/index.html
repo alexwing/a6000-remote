@@ -295,8 +295,39 @@
             <div role="tabpanel" class="tabpanel" id="panel-color" aria-labelledby="tab-color" hidden>
               <div class="form-stack">
                 <div class="field">
+                  <label for="recipeSelect"><svg class="icon" aria-hidden="true"><use href="#i-wand"/></svg>Recetas</label>
+                  <select id="recipeSelect" data-key="recipe" data-ui="cards"></select>
+                </div>
+                <details id="fineColor" class="fine-color">
+                  <summary>Ajuste fino</summary>
+                  <div class="field">
+                    <label for="fineAmber">Azul – ámbar</label>
+                    <select id="fineAmber" data-setting="wbAmber" data-ui="slider"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fineMagenta">Verde – magenta</label>
+                    <select id="fineMagenta" data-setting="wbMagenta" data-ui="slider"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fineSaturation">Saturación</label>
+                    <select id="fineSaturation" data-setting="saturation" data-ui="slider"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fineContrast">Contraste</label>
+                    <select id="fineContrast" data-setting="contrast" data-ui="slider"></select>
+                  </div>
+                  <div class="field">
+                    <label for="fineSharpness">Nitidez</label>
+                    <select id="fineSharpness" data-setting="sharpness" data-ui="slider"></select>
+                  </div>
+                </details>
+                <div class="field">
                   <label for="wbSelect"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg>Balance de blancos</label>
                   <select id="wbSelect" data-setting="wb" data-ui="chips"></select>
+                </div>
+                <div class="field">
+                  <label for="wbTempSelect">Temperatura de color</label>
+                  <select id="wbTempSelect" data-setting="wbTemp" data-ui="slider"></select>
                 </div>
                 <div class="field">
                   <label for="colorSelect"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Estilo creativo</label>
@@ -309,6 +340,10 @@
                 <div class="field">
                   <label for="droSelect">Optimizador de rango dinámico (DRO)</label>
                   <select id="droSelect" class="adv-select" data-ui="segmented" data-setting="dro" data-exp="dro"></select>
+                </div>
+                <div class="field">
+                  <label for="droLevelSelect">Nivel de DRO</label>
+                  <select id="droLevelSelect" data-setting="droLevel" data-ui="slider"></select>
                 </div>
                 <div class="field">
                   <label for="hdrSelect">HDR automático</label>

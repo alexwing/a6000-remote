@@ -4,6 +4,7 @@ import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.hardware.Camera;
 import android.net.Uri;
@@ -300,6 +301,7 @@ public class CameraController {
                     }
                 });
                 metaCacheAtMs = 0;
+                restoreColor();
                 registerExtraListeners();
             } else {
                 normalCam = Camera.open();
@@ -1244,7 +1246,34 @@ public class CameraController {
             normalCam.setParameters(params);
             metaCacheAtMs = 0;
             res.put("ok", true);
+            if (isFineColor(key) || "colorMode".equals(key) || "dro".equals(key)) rememberColor(mod);
             notifyEvent(key + " -> " + value);
+        } catch (Throwable t) {
+            try {
+                res.put("ok", false);
+                res.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    // Receta de color: todos los ajustes en un solo setParameters, para no pasar por colores intermedios
+    public synchronized JSONObject applyRecipe(Map<String, String> values) {
+        JSONObject res = new JSONObject();
+        try {
+            if (normalCam == null || cameraEx == null) throw new IllegalStateException("Camara no abierta");
+            Camera.Parameters params = normalCam.getParameters();
+            CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
+            if (values.get("wb") != null) params.setWhiteBalance(values.get("wb"));
+            if (values.get("colorMode") != null) mod.setColorMode(values.get("colorMode"));
+            if (values.get("dro") != null) mod.setDROMode(values.get("dro"));
+            for (String k : FINE_COLOR) {
+                if (values.get(k) != null) setFineColor(mod, k, Integer.parseInt(values.get(k)));
+            }
+            normalCam.setParameters(params);
+            res.put("ok", true);
+            rememberColor(mod);
+            notifyEvent("Receta de color aplicada");
         } catch (Throwable t) {
             try {
                 res.put("ok", false);
@@ -1261,10 +1290,14 @@ public class CameraController {
                 || "focusAreaMode".equals(key) || "afMode".equals(key)
                 || "burstSpeed".equals(key) || "bracketMode".equals(key)
                 || "bracketCount".equals(key) || "bracketStep".equals(key)
-                || "aspectRatio".equals(key) || "imageSize".equals(key))) {
+                || "aspectRatio".equals(key) || "imageSize".equals(key) || isFineColor(key))) {
             return false;
         }
         if (mod == null) throw new IllegalStateException(key + " requiere CameraEx");
+        if (isFineColor(key)) {
+            setFineColor(mod, key, Integer.parseInt(value));
+            return true;
+        }
         if ("pictureEffect".equals(key)) mod.setPictureEffect(value);
         else if ("dro".equals(key)) mod.setDROMode(value);
         else if ("hdr".equals(key)) mod.setHDRMode(value);
@@ -1279,6 +1312,80 @@ public class CameraController {
         else if ("aspectRatio".equals(key)) mod.setImageAspectRatio(value);
         else mod.setImageSize(value);
         return true;
+    }
+
+    // Ajuste fino del color del JPEG. wbAmber: + ambar, - azul. wbMagenta: + magenta, - verde
+    private static final String[] FINE_COLOR = {
+            "contrast", "saturation", "sharpness", "wbTemp", "wbAmber", "wbMagenta", "droLevel"};
+
+    private static boolean isFineColor(String key) {
+        for (String k : FINE_COLOR) if (k.equals(key)) return true;
+        return false;
+    }
+
+    // Al cerrar la app la camara conserva estilo y blancos, pero devuelve a su valor contraste, saturacion, nitidez y DRO.
+    // Se guarda el conjunto y se repone al abrir solo si estilo y blancos siguen igual: pasar por Auto los borra
+    private static String colorBase(CameraEx.ParametersModifier m) {
+        return m.getColorMode() + "," + m.getLightBalanceForWhiteBalance() + "," + m.getColorCompensationForWhiteBalance();
+    }
+
+    private void rememberColor(CameraEx.ParametersModifier m) {
+        try {
+            appContext.getSharedPreferences("color", Context.MODE_PRIVATE).edit()
+                    .putString("base", colorBase(m)).putString("dro", m.getDROMode())
+                    .putInt("contrast", m.getContrast()).putInt("saturation", m.getSaturation())
+                    .putInt("sharpness", m.getSharpness()).putInt("droLevel", m.getDROLevel()).commit();
+        } catch (Throwable t) {
+            warnOnce("rememberColor", t);
+        }
+    }
+
+    private void restoreColor() {
+        try {
+            SharedPreferences saved = appContext.getSharedPreferences("color", Context.MODE_PRIVATE);
+            Camera.Parameters params = normalCam.getParameters();
+            CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
+            if (!saved.getString("base", "").equals(colorBase(mod))) return;
+            mod.setDROMode(saved.getString("dro", mod.getDROMode()));
+            for (String k : new String[]{"contrast", "saturation", "sharpness", "droLevel"}) {
+                setFineColor(mod, k, saved.getInt(k, getFineColor(mod, k)));
+            }
+            normalCam.setParameters(params);
+        } catch (Throwable t) {
+            warnOnce("restoreColor", t);
+        }
+    }
+
+    private static void setFineColor(CameraEx.ParametersModifier m, String key, int v) {
+        if ("contrast".equals(key)) m.setContrast(v);
+        else if ("saturation".equals(key)) m.setSaturation(v);
+        else if ("sharpness".equals(key)) m.setSharpness(v);
+        else if ("wbTemp".equals(key)) m.setColorTemperatureForWhiteBalance(v);
+        else if ("wbAmber".equals(key)) m.setLightBalanceForWhiteBalance(v);
+        else if ("wbMagenta".equals(key)) m.setColorCompensationForWhiteBalance(v);
+        else m.setDROLevel(v);
+    }
+
+    private static int getFineColor(CameraEx.ParametersModifier m, String key) {
+        if ("contrast".equals(key)) return m.getContrast();
+        if ("saturation".equals(key)) return m.getSaturation();
+        if ("sharpness".equals(key)) return m.getSharpness();
+        if ("wbTemp".equals(key)) return m.getColorTemperatureForWhiteBalance();
+        if ("wbAmber".equals(key)) return m.getLightBalanceForWhiteBalance();
+        if ("wbMagenta".equals(key)) return m.getColorCompensationForWhiteBalance();
+        return m.getDROLevel();
+    }
+
+    private static JSONArray fineColorRange(CameraEx.ParametersModifier m, String key) {
+        JSONArray r = new JSONArray();
+        if ("contrast".equals(key)) r.put(m.getMinContrast()).put(m.getMaxContrast());
+        else if ("saturation".equals(key)) r.put(m.getMinSaturation()).put(m.getMaxSaturation());
+        else if ("sharpness".equals(key)) r.put(m.getMinSharpness()).put(m.getMaxSharpness());
+        else if ("wbTemp".equals(key)) r.put(m.getMinColorTemperatureForWhiteBalance()).put(m.getMaxColorTemperatureForWhiteBalance());
+        else if ("wbAmber".equals(key)) r.put(m.getMinLightBalanceForWhiteBalance()).put(m.getMaxLightBalanceForWhiteBalance());
+        else if ("wbMagenta".equals(key)) r.put(m.getMinColorCompensationForWhiteBalance()).put(m.getMaxColorCompensationForWhiteBalance());
+        else r.put(1).put(m.getMaxDROLevel());
+        return r;
     }
 
     // Cada lectura nueva va en su propio try: si el firmware falla en una, el resto del status sigue
@@ -1306,6 +1413,9 @@ public class CameraController {
         try { sup.put("bracketStep", toJsonArray(m.getSupportedExposureBracketPeriods())); } catch (Throwable t) { warnOnce("sup bracketStep", t); }
         try { sup.put("aspectRatio", toJsonArray(m.getSupportedImageAspectRatios())); } catch (Throwable t) { warnOnce("sup aspectRatio", t); }
         try { sup.put("imageSize", toJsonArray(m.getSupportedImageSizes())); } catch (Throwable t) { warnOnce("sup imageSize", t); }
+        for (String k : FINE_COLOR) {
+            try { sup.put(k, fineColorRange(m, k)); } catch (Throwable t) { warnOnce("sup " + k, t); }
+        }
         try { sup.put("magnify", toJsonArray(m.getSupportedPreviewMagnification())); } catch (Throwable t) { warnOnce("sup magnify", t); }
         try { sup.put("previewAnalize", m.isSupportedPreviewAnalize()); } catch (Throwable t) { warnOnce("sup previewAnalize", t); }
     }
@@ -1321,6 +1431,9 @@ public class CameraController {
         try { exp.put("bracketMode", safeStr(m.getBracketMode())); } catch (Throwable t) { warnOnce("exp bracketMode", t); }
         try { exp.put("bracketCount", m.getNumOfBracketPicture()); } catch (Throwable t) { warnOnce("exp bracketCount", t); }
         try { exp.put("bracketStep", m.getExposureBracketPeriod()); } catch (Throwable t) { warnOnce("exp bracketStep", t); }
+        for (String k : FINE_COLOR) {
+            try { exp.put(k, getFineColor(m, k)); } catch (Throwable t) { warnOnce("exp " + k, t); }
+        }
         try { exp.put("aspectRatio", safeStr(m.getImageAspectRatio())); } catch (Throwable t) { warnOnce("exp aspectRatio", t); }
         try { exp.put("imageSize", safeStr(m.getImageSize())); } catch (Throwable t) { warnOnce("exp imageSize", t); }
     }

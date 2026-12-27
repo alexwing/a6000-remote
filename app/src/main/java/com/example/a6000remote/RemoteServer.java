@@ -152,6 +152,10 @@ public class RemoteServer extends NanoHTTPD {
                 return jsonResponse(controller.applySetting(key, val).toString());
             }
 
+            if ("/api/recipe".equals(uri)) {
+                return jsonResponse(controller.applyRecipe(parms).toString());
+            }
+
             if ("/api/timelapse/start".equals(uri)) {
                 int interval = parseInt(parms.get("interval"), 5);
                 int count = parseInt(parms.get("count"), 0);
@@ -264,7 +268,7 @@ public class RemoteServer extends NanoHTTPD {
         return "/api/shoot".equals(uri) || "/api/af".equals(uri) || "/api/zoom".equals(uri)
                 || "/api/touchaf".equals(uri) || "/api/magnify".equals(uri)
                 || "/api/aperture".equals(uri) || "/api/shutter".equals(uri)
-                || "/api/setting".equals(uri) || "/api/network".equals(uri)
+                || "/api/setting".equals(uri) || "/api/recipe".equals(uri) || "/api/network".equals(uri)
                 || "/api/stack/start".equals(uri) || "/api/stack/stop".equals(uri)
                 || "/api/timelapse/start".equals(uri) || "/api/timelapse/stop".equals(uri)
                 || "/api/photo/delete".equals(uri) || "/api/photo/rotate".equals(uri);

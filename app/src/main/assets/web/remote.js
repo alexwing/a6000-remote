@@ -297,6 +297,89 @@
       "rawjpeg": "Guarda las dos versiones de cada foto. Sin HDR ni efectos."
     }
   };
+  // Recetas de color: solo afectan al JPEG. No tocan la exposición, así que el RAW queda igual.
+  // Lo que una receta no dice va a su valor neutro. pic: cielo, sol y suelo del dibujo.
+  var RECIPE_BASE = {
+    wb: "auto", wbAmber: 0, wbMagenta: 0, colorMode: "standard",
+    contrast: 0, saturation: 0, sharpness: 0, dro: "auto"
+  };
+  var RECIPES = {
+    none: { name: "Sin receta", hint: "El color normal de la cámara.", pic: ["#9cc4e4", "#fff3c4", "#7fa05a"], set: {} },
+    warm: {
+      name: "Cálido suave", hint: "Tonos cálidos y contraste suave. Para interiores y retratos.",
+      pic: ["#e8cfae", "#fff0cf", "#b08d57"], set: { wbAmber: 3, wbMagenta: 1, contrast: -1, saturation: -1 }
+    },
+    film: {
+      name: "Película", hint: "Color contenido, algo cálido y un punto verdoso, como un carrete.",
+      pic: ["#a9c3b4", "#f4e3b0", "#6f7d4c"],
+      set: { colorMode: "neutral", wbAmber: 2, wbMagenta: -1, contrast: 1, saturation: 2 }
+    },
+    golden: {
+      name: "Hora dorada", hint: "Refuerza naranjas y rojos, como al atardecer.",
+      pic: ["#f0a35e", "#ffe08a", "#7a4a2a"], set: { colorMode: "sunset", wbAmber: 4, wbMagenta: 1 }
+    },
+    street: {
+      name: "Reportaje", hint: "Poco color, contraste alto y detalle marcado. Para calle.",
+      pic: ["#a3abb0", "#e4e2da", "#565b52"],
+      set: { colorMode: "neutral", wbAmber: -1, contrast: 2, saturation: -4, sharpness: 1 }
+    },
+    night: {
+      name: "Noche fría", hint: "Azulado y con más color. Para luces de ciudad de noche.",
+      pic: ["#2b3a75", "#f08ac0", "#141a38"], set: { wbAmber: -3, wbMagenta: 1, contrast: 1, saturation: 2 }
+    },
+    pastel: {
+      name: "Pastel", hint: "Claro, con poco contraste y las sombras abiertas.",
+      pic: ["#cfe3ee", "#fdeee4", "#bccdae"],
+      set: { colorMode: "light", wbAmber: 1, wbMagenta: 1, contrast: -3, saturation: -2, dro: "on", droLevel: 3 }
+    },
+    bw: {
+      name: "B/N intenso", hint: "Blanco y negro con negros profundos.",
+      pic: ["#8a8a8a", "#ffffff", "#161616"], set: { colorMode: "mono", contrast: 3, sharpness: 1, dro: "off" }
+    },
+    bwsoft: {
+      name: "B/N suave", hint: "Blanco y negro con muchos grises y sombras abiertas.",
+      pic: ["#c4c4c4", "#efefef", "#7d7d7d"], set: { colorMode: "mono", contrast: -2, dro: "on", droLevel: 2 }
+    }
+  };
+  function recipeValues(id) {
+    var out = {};
+    [RECIPE_BASE, RECIPES[id].set].forEach(function (o) { Object.keys(o).forEach(function (k) { out[k] = o[k]; }); });
+    return out;
+  }
+  // La receta que coincide con lo que hay puesto en la cámara; "" si has retocado algo
+  function activeRecipe(exp) {
+    return Object.keys(RECIPES).filter(function (id) {
+      var v = recipeValues(id);
+      return Object.keys(v).every(function (k) {
+        return (hasHdr(exp) && /^dro/.test(k)) || String(exp[k]) === String(v[k]);
+      });
+    })[0] || "";
+  }
+
+  var FINE_SELECTS = [
+    ["fineAmber", "wbAmber", 1], ["fineMagenta", "wbMagenta", 1], ["fineSaturation", "saturation", 1],
+    ["fineContrast", "contrast", 1], ["fineSharpness", "sharpness", 1],
+    ["wbTempSelect", "wbTemp", 100], ["droLevelSelect", "droLevel", 1]
+  ];
+  function fineLabel(key, v) {
+    var n = Number(v);
+    if (key === "wbTemp") return n + " K";
+    if (key === "droLevel") return "Nivel " + n;
+    if (key === "wbAmber" && n) return (n > 0 ? "Ámbar " : "Azul ") + Math.abs(n);
+    if (key === "wbMagenta" && n) return (n > 0 ? "Magenta " : "Verde ") + Math.abs(n);
+    return (n > 0 ? "+" : "") + n;
+  }
+  function updateColor(exp, sup) {
+    FINE_SELECTS.forEach(function (d) {
+      var r = sup[d[1]], items = [];
+      if (r) for (var v = r[0]; v <= r[1]; v += d[2]) items.push(v);
+      populateSelect(document.getElementById(d[0]), items, exp[d[1]], function (x) { return fineLabel(d[1], x); });
+    });
+    var sel = document.getElementById("recipeSelect");
+    var id = activeRecipe(exp);
+    populateSelect(sel, Object.keys(RECIPES), id || "custom", function (x) { return RECIPES[x].name; });
+  }
+
   var IMAGE_SIZES = {
     "3:2": { "large": "6000×4000, 24 MP", "midium": "4240×2832, 12 MP", "small": "3008×2000, 6 MP" },
     "16:9": { "large": "6000×3376, 20 MP", "midium": "4240×2400, 10 MP", "small": "3008×1688, 5 MP" }
@@ -305,6 +388,10 @@
 
   function hintFor(key, v) {
     if (key === "focusAreaMode" && curExp.focusMode === "manual") return "En MF enfocas tú: el área se usará al volver a AF.";
+    if (key === "recipe") {
+      if (curExp.storageFormat === "raw") return "Solo afecta al JPEG: ahora guardas únicamente RAW.";
+      return RECIPES[v] ? RECIPES[v].hint : "Ajustes propios: no coinciden con ninguna receta.";
+    }
     if (key === "imageSize") {
       if (curExp.storageFormat === "raw") return "Solo afecta al JPEG: ahora guardas únicamente RAW.";
       return (IMAGE_SIZES[curExp.aspectRatio] || {})[v] || "";
@@ -391,7 +478,11 @@
       box.querySelectorAll("button").forEach(function (b) { b.disabled = !d[1]; });
     });
 
+    show("recipeSelect", free && !effect);
+    document.getElementById("fineColor").hidden = !free || effect;
     show("wbSelect", free);
+    show("wbTempSelect", free && exp.wb === "color-temp");
+    show("droLevelSelect", free && !effect && !hdr && exp.dro === "on");
     show("colorSelect", free && !effect);
     show("droSelect", free && !effect && !hdr);
     show("effectSelect", free && !raw);
@@ -422,6 +513,7 @@
       populateSelect(document.getElementById(d[0]), offered(d[1], sup[d[1]], exp), exp[d[2]], function (v) { return esLabel(d[1], v); });
     });
     updateFlexPoint(exp.focusPoint);
+    updateColor(exp, sup);
 
     var drive = exp.driveMode || "";
     document.querySelectorAll(".field[data-drive]").forEach(function (f) {
@@ -821,6 +913,16 @@
     });
   });
 
+  (function () {
+    var sel = document.getElementById("recipeSelect");
+    sel.addEventListener("change", function () {
+      if (!RECIPES[sel.value]) return;
+      var v = recipeValues(sel.value);
+      var p = apiPost("/api/recipe?" + Object.keys(v).map(function (k) { return k + "=" + encodeURIComponent(v[k]); }).join("&"));
+      if (sel._ui) sel._ui.track(p);
+    });
+  })();
+
   document.querySelectorAll("select[data-setting]").forEach(function (sel) {
     sel.addEventListener("change", function () {
       var key = sel.dataset.setting;
@@ -1021,11 +1123,21 @@
     }
   };
 
+  CARD_PICS.recipe = {};
+  Object.keys(RECIPES).forEach(function (id) {
+    var p = RECIPES[id].pic;
+    CARD_PICS.recipe[id] = '<rect width="300" height="200" stroke="none" fill="' + p[0] + '"/>' +
+      '<circle cx="205" cy="82" r="34" stroke="none" fill="' + p[1] + '"/>' +
+      '<path d="M0 140 90 88l70 52 60-28 80 42v46H0z" stroke="none" fill="' + p[2] + '"/>';
+  });
+
   function makeCards(ui, opts) {
     var radios = makeRadios(ui, opts, "ui-cards", "ui-card", false);
-    radios.el.style.setProperty("--n", opts.length);
+    if (ui.key === "recipe") radios.el.classList.add("is-recipes");
+    else radios.el.style.setProperty("--n", opts.length);
     radios.el.querySelectorAll(".ui-card").forEach(function (b) {
-      b.insertAdjacentHTML("afterbegin", '<svg class="ui-card-pic" viewBox="0 0 300 200" aria-hidden="true"><g>' +
+      b.insertAdjacentHTML("afterbegin", '<svg class="ui-card-pic" viewBox="0 0 300 200"' +
+        (ui.key === "recipe" ? ' preserveAspectRatio="xMidYMid slice"' : "") + ' aria-hidden="true"><g>' +
         ((CARD_PICS[ui.key] || {})[b.dataset.value] || "") + "</g></svg>");
     });
     return radios;
@@ -1148,7 +1260,7 @@
     var ui = {
       sel: sel,
       wrap: wrap,
-      key: sel.dataset.setting,
+      key: sel.dataset.setting || sel.dataset.key,
       labelId: label.id,
       sig: "",
       comp: null,
