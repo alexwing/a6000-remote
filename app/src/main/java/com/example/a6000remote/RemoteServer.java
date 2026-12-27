@@ -7,8 +7,12 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class RemoteServer extends NanoHTTPD {
     private static final String TAG = "A6000Remote";
@@ -35,8 +39,22 @@ public class RemoteServer extends NanoHTTPD {
         return lastPageAtMs;
     }
 
+    // Peticiones de control en curso: el visor afloja mientras tanto, porque ambos compiten por la camara
+    private final AtomicInteger controlRequests = new AtomicInteger();
+
     @Override
     public Response serve(IHTTPSession session) {
+        String uri = session.getUri();
+        boolean control = uri != null && uri.startsWith("/api/");
+        if (control) controlRequests.incrementAndGet();
+        try {
+            return route(session);
+        } finally {
+            if (control) controlRequests.decrementAndGet();
+        }
+    }
+
+    private Response route(IHTTPSession session) {
         String uri = session.getUri();
         if (uri == null) uri = "/";
         Map<String, String> parms = session.getParms();
@@ -72,13 +90,7 @@ public class RemoteServer extends NanoHTTPD {
                 if (!controller.isLiveStreamReady() && !controller.isShooting()) {
                     return new Response(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Stream not ready");
                 }
-                Response r = new Response(
-                        Response.Status.OK,
-                        "multipart/x-mixed-replace; boundary=a6000frame",
-                        new MjpegStream());
-                r.setChunkedTransfer(true);
-                r.addHeader("Cache-Control", "no-store");
-                return r;
+                return new MjpegResponse();
             }
 
             if ("/preview.jpg".equals(uri)) {
@@ -306,69 +318,65 @@ public class RemoteServer extends NanoHTTPD {
         try { return Long.parseLong(s); } catch (Exception e) { return def; }
     }
 
-    private class MjpegStream extends InputStream {
-        private byte[] cur;
-        private int pos = 0;
-        private boolean closed = false;
-        private boolean firstFrame = true;
-        private long lastFrameAt = 0;
+    // El envio normal de NanoHTTPD trocea cada fotograma en unas nueve escrituras, y con Nagle cada una espera
+    // al acuse del cliente: aqui sale de una vez
+    private class MjpegResponse extends Response {
+        // El reloj del sistema redondea las esperas hacia arriba: 25 da unos 30 fotogramas por segundo
+        private static final long FRAME_GAP_MS = 25L;
+        private static final long BUSY_GAP_MS = 80L;
 
-        @Override
-        public int read() {
-            byte[] b = new byte[1];
-            int n = read(b, 0, 1);
-            return n <= 0 ? -1 : (b[0] & 0xFF);
+        MjpegResponse() {
+            super("");
         }
 
         @Override
-        public int read(byte[] b, int off, int len) {
-            if (closed) return -1;
-            int waitCycles = 0;
-            while (cur == null || pos >= cur.length) {
-                if (closed) return -1;
-                if (!controller.isLiveStreamReady()) {
-                    if (!controller.isShooting() && ++waitCycles > 80) {
-                        return -1;
+        protected void send(OutputStream out) {
+            try {
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=a6000frame\r\n"
+                        + "Cache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes());
+                byte[] buf = new byte[0];
+                byte[] last = null;
+                int misses = 0;
+                long sentAt = 0;
+                while (true) {
+                    long start = System.currentTimeMillis();
+                    byte[] jpg = controller.isLiveStreamReady() ? controller.getPreviewJpeg() : null;
+                    if (jpg == null) {
+                        if (!controller.isShooting() && ++misses > 80) break;
+                        Thread.sleep(60L);
+                        continue;
                     }
-                    try { Thread.sleep(60); } catch (InterruptedException e) { closed = true; return -1; }
-                    continue;
-                }
-                if (!firstFrame && lastFrameAt > 0) {
-                    long elapsed = System.currentTimeMillis() - lastFrameAt;
-                    if (elapsed < 33L) {
-                        try { Thread.sleep(33L - elapsed); } catch (InterruptedException e) { closed = true; return -1; }
+                    misses = 0;
+                    // Repetido: se espera al siguiente, pero cada 2 s se reenvia para notar si el cliente se ha ido
+                    if (start - sentAt < 2000L && (jpg == last || Arrays.equals(jpg, last))) {
+                        Thread.sleep(5L);
+                        continue;
                     }
-                }
-                byte[] jpg = controller.getPreviewJpeg();
-                if (jpg != null && jpg.length > 0) {
-                    firstFrame = false;
-                    lastFrameAt = System.currentTimeMillis();
-                    byte[] hdr = ("--a6000frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                    last = jpg;
+                    sentAt = start;
+                    byte[] head = ("--a6000frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
                             + jpg.length + "\r\n\r\n").getBytes();
-                    cur = new byte[hdr.length + jpg.length + 2];
-                    System.arraycopy(hdr, 0, cur, 0, hdr.length);
-                    System.arraycopy(jpg, 0, cur, hdr.length, jpg.length);
-                    cur[cur.length - 2] = '\r';
-                    cur[cur.length - 1] = '\n';
-                    pos = 0;
-                } else {
-                    if (!controller.isShooting() && ++waitCycles > 100) {
-                        return -1;
-                    }
-                    try { Thread.sleep(50); } catch (InterruptedException e) { closed = true; return -1; }
+                    int len = head.length + jpg.length + 2;
+                    if (buf.length < len) buf = new byte[len + 8192];
+                    System.arraycopy(head, 0, buf, 0, head.length);
+                    System.arraycopy(jpg, 0, buf, head.length, jpg.length);
+                    buf[len - 2] = '\r';
+                    buf[len - 1] = '\n';
+                    out.write(buf, 0, len);
+                    long rest = (controlRequests.get() > 0 ? BUSY_GAP_MS : FRAME_GAP_MS) - (System.currentTimeMillis() - start);
+                    if (rest > 0) Thread.sleep(rest);
                 }
+            } catch (Exception ignored) {
+                // El cliente se ha ido
+            } finally {
+                try { out.close(); } catch (Exception ignored) {}
             }
-            int avail = cur.length - pos;
-            int n = Math.min(len, avail);
-            System.arraycopy(cur, pos, b, off, n);
-            pos += n;
-            return n;
         }
+    }
 
-        @Override
-        public void close() {
-            closed = true;
-            cur = null;
-        }
+    @Override
+    public synchronized void registerConnection(Socket socket) {
+        try { socket.setTcpNoDelay(true); } catch (Exception ignored) {}
+        super.registerConnection(socket);
     }
 }

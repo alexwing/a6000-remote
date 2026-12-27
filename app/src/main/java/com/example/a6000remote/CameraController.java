@@ -65,10 +65,11 @@ public class CameraController {
     private static final int LV_WIDTH = 640;
     private static final int LV_HEIGHT = 0;
     private static final int LV_FORMAT_JPEG = 256;
-    private static final int LV_FPS_MILLI = 30000;
+    // Se envian unos 30 por segundo; pedir 60 hace que siempre haya uno recien hecho esperando
+    private static final int LV_FPS_MILLI = 60000;
     private static final int LV_MAX_KB = 100;
     private static final int LV_MAX_BYTES = LV_MAX_KB * 1024;
-    private static final int LV_COMPRESS_RATE = 15;
+    private static final int LV_COMPRESS_RATE = 22;
 
     private final Context appContext;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -489,7 +490,7 @@ public class CameraController {
     public byte[] getPreviewJpeg() {
         synchronized (lvLock) {
             long now = System.currentTimeMillis();
-            if (cachedJpeg != null && (now - cachedJpegTimeMs) < 28L) {
+            if (cachedJpeg != null && (now - cachedJpegTimeMs) < 10L) {
                 return cachedJpeg;
             }
             if (shooting || !liveSeqRunning || cameraSeq == null) {
