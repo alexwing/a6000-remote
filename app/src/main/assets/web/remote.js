@@ -316,7 +316,7 @@
     },
     golden: {
       name: "Hora dorada", hint: "Refuerza naranjas y rojos, como al atardecer.",
-      pic: ["#f0a35e", "#ffe08a", "#7a4a2a"], set: { colorMode: "sunset", wbAmber: 4, wbMagenta: 1 }
+      pic: ["#f0a35e", "#ffe08a", "#7a4a2a"], set: { colorMode: "sunset", wbAmber: 2, wbMagenta: 1 }
     },
     street: {
       name: "Reportaje", hint: "Poco color, contraste alto y detalle marcado. Para calle.",
@@ -324,17 +324,17 @@
       set: { colorMode: "neutral", wbAmber: -1, contrast: 2, saturation: -4, sharpness: 1 }
     },
     night: {
-      name: "Noche fría", hint: "Azulado y con más color. Para luces de ciudad de noche.",
-      pic: ["#2b3a75", "#f08ac0", "#141a38"], set: { wbAmber: -3, wbMagenta: 1, contrast: 1, saturation: 2 }
+      name: "Noche fría", hint: "Azulado y con más contraste. Para luces de ciudad de noche.",
+      pic: ["#2b3a75", "#f08ac0", "#141a38"], set: { wbAmber: -2, wbMagenta: 1, contrast: 1 }
     },
     pastel: {
       name: "Pastel", hint: "Claro, con poco contraste y las sombras abiertas.",
       pic: ["#cfe3ee", "#fdeee4", "#bccdae"],
-      set: { colorMode: "light", wbAmber: 1, wbMagenta: 1, contrast: -3, saturation: -2, dro: "on", droLevel: 3 }
+      set: { colorMode: "light", wbAmber: 1, wbMagenta: 1, contrast: -3, saturation: -4, dro: "on", droLevel: 5 }
     },
     bw: {
       name: "B/N intenso", hint: "Blanco y negro con negros profundos.",
-      pic: ["#8a8a8a", "#ffffff", "#161616"], set: { colorMode: "mono", contrast: 3, sharpness: 1, dro: "off" }
+      pic: ["#8a8a8a", "#ffffff", "#161616"], set: { colorMode: "mono", contrast: 2, sharpness: 1 }
     },
     bwsoft: {
       name: "B/N suave", hint: "Blanco y negro con muchos grises y sombras abiertas.",
