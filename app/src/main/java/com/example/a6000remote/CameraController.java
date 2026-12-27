@@ -95,6 +95,17 @@ public class CameraController {
     private volatile String lastShotTime = "";
     private volatile String lastShotStatus = "Listo";
     private volatile int totalShots = 0;
+    private volatile int failedShots = 0;
+    // Sin archivos nuevos en 45 s se da por perdido: deja margen a la reduccion de ruido de las exposiciones largas
+    private final PhotoSaveWatch saveWatch = new PhotoSaveWatch(
+            new File(Environment.getExternalStorageDirectory(), "DCIM"), 45000L, 1000L, new PhotoSaveWatch.Listener() {
+        @Override
+        public void onSaveResult(int saved, int lost) {
+            if ("Guardando...".equals(lastShotStatus)) lastShotStatus = lost > 0 ? "No guardada" : "OK";
+            notifyEvent(lost > 0 ? lost + (lost == 1 ? " foto NO GUARDADA" : " fotos NO GUARDADAS") + " en la tarjeta"
+                    : saved == 1 ? "Foto guardada" : saved + " fotos guardadas");
+        }
+    });
     private volatile boolean adbActive = false;
     private volatile String adbError = "";
     private volatile long lastFrameOkMs = 0;
@@ -190,6 +201,7 @@ public class CameraController {
         public void run() {
             if (!shooting) return;
             shooting = false;
+            shotFailed();
             lastShotStatus = "Timeout";
             try { if (cameraEx != null) cameraEx.cancelTakePicture(); } catch (Throwable ignored) {}
             restartPreviewAfterShot();
@@ -278,12 +290,15 @@ public class CameraController {
                         shooting = false;
                         if (status == CameraEx.ShutterListener.STATUS_OK) {
                             totalShots++;
-                            lastShotStatus = "OK";
+                            lastShotStatus = "Guardando...";
+                            saveWatch.shotTaken(filesPerShot());
                             lastShotTime = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
                         } else if (status == CameraEx.ShutterListener.STATUS_CANCELED) {
                             lastShotStatus = "Cancelado";
+                            shotFailed();
                         } else {
                             lastShotStatus = "Error (" + status + ")";
+                            shotFailed();
                         }
                         try {
                             cam.cancelTakePicture();
@@ -973,6 +988,21 @@ public class CameraController {
         return res;
     }
 
+    private void shotFailed() {
+        failedShots++;
+        saveWatch.shotFailed();
+    }
+
+    private int filesPerShot() {
+        try {
+            String format = cameraEx.createParametersModifier(normalCam.getParameters()).getPictureStorageFormat();
+            return "rawjpeg".equals(format) ? 2 : 1;
+        } catch (Throwable t) {
+            warnOnce("filesPerShot", t);
+            return 1;
+        }
+    }
+
     private void takePictureNow() {
         if (normalCam == null) return;
         try {
@@ -983,6 +1013,7 @@ public class CameraController {
                 previewRunning = false;
                 mainHandler.removeCallbacks(shotTimeoutRunnable);
                 mainHandler.postDelayed(shotTimeoutRunnable, 8000L);
+                saveWatch.beforeShot();
             }
             normalCam.takePicture(null, null, null);
             if (cameraEx == null) {
@@ -995,6 +1026,7 @@ public class CameraController {
         } catch (Throwable t) {
             mainHandler.removeCallbacks(shotTimeoutRunnable);
             shooting = false;
+            shotFailed();
             lastShotStatus = "Err: " + t.getMessage();
             try { if (cameraEx != null) cameraEx.cancelTakePicture(); } catch (Throwable ignored) {}
             restartPreviewAfterShot();
@@ -1802,6 +1834,10 @@ public class CameraController {
             JSONObject shotObj = new JSONObject();
             shotObj.put("shooting", shooting);
             shotObj.put("total", totalShots);
+            shotObj.put("saving", saveWatch.pending());
+            shotObj.put("saved", saveWatch.saved());
+            shotObj.put("lost", saveWatch.lost());
+            shotObj.put("failed", failedShots);
             shotObj.put("lastTime", lastShotTime);
             shotObj.put("lastStatus", lastShotStatus);
             root.put("shot", shotObj);

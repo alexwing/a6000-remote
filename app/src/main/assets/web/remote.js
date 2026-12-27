@@ -552,7 +552,11 @@
     document.getElementById("histCanvas").hidden = !(histSupported && histVisible);
   }
 
-  var lastShotTotal = -1;
+  var lastSaved = -1;
+  var lastLost = -1;
+  var lastFailed = -1;
+  var savingShots = 0;
+  var failedUntil = 0;
   var ownNetwork = false;
 
   document.getElementById("netBtn").addEventListener("click", async function (e) {
@@ -668,10 +672,7 @@
         ? "Conectado a la red de la cámara. Al volver a la Wi-Fi de casa, conecta también este dispositivo a ella."
         : "Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara.";
       setBtn(document.getElementById("netBtn"), ownNetwork ? "Volver a la Wi-Fi de casa" : "Crear la red de la cámara", "i-wifi");
-      var shotTotal = (st.shot && st.shot.total) || 0;
-      document.getElementById("sysShots").textContent = String(shotTotal);
-      if (lastShotTotal >= 0 && shotTotal > lastShotTotal) awaitNewPhotos(shotTotal - lastShotTotal);
-      lastShotTotal = shotTotal;
+      updateShots(st.shot || {});
 
       var isShooting = !!(st.shot && st.shot.shooting);
       if (st.preview && st.preview.available) {
@@ -719,6 +720,39 @@
       connPill.className = "estado-pill is-offline";
       connText.textContent = "Reconectando...";
     }
+  }
+
+  // La cámara captura la foto y la escribe después: solo se da por buena cuando está en la tarjeta
+  function updateShots(shot) {
+    var saved = shot.saved || 0;
+    var lost = shot.lost || 0;
+    var saving = shot.saving || 0;
+    var failed = shot.failed || 0;
+    var known = lastSaved >= 0;
+    // Que el aviso de otra foto no tape enseguida el de la que ha fallado
+    var quiet = Date.now() < failedUntil;
+    document.getElementById("sysShots").textContent = (shot.total || 0) + (lost ? " · " + lost + " sin guardar" : "");
+    if (saving > 0 && saving !== savingShots && !quiet) {
+      setFeedback(saving === 1 ? "Guardando la foto..." : "Guardando " + saving + " fotos...", false);
+    }
+    savingShots = saving;
+    // Un contador que baja es la app reiniciada: se toma como nuevo punto de partida
+    if (known && saved > lastSaved) {
+      if (!saving && !quiet) setFeedback(saved - lastSaved === 1 ? "Foto guardada" : "Fotos guardadas", false);
+      awaitNewPhotos(saved - lastSaved);
+    }
+    if (known && lost > lastLost) {
+      var n = lost - lastLost;
+      setFeedback((n === 1 ? "Una foto no se ha guardado" : n + " fotos no se han guardado") +
+        " en la tarjeta. Si se repite, apaga la cámara y saca la batería.", true);
+    }
+    if (known && failed > lastFailed) {
+      setFeedback("La cámara ha cancelado un disparo: esa foto no se ha hecho. Espera un poco y repítela.", true);
+      failedUntil = Date.now() + 8000;
+    }
+    lastSaved = saved;
+    lastLost = lost;
+    lastFailed = failed;
   }
 
   // El stream solo corre con el visor a la vista: no pausado por el usuario, fuera de Galería y con la página visible
@@ -2199,8 +2233,9 @@
   }
 
   async function checkNewPhotos() {
-    // Recargar con el visor abierto o en seleccion cambiaria la foto sobre la que actuan sus botones
-    if (photoDialog.open || selectMode) {
+    // Recargar con el visor abierto o en seleccion cambiaria la foto sobre la que actuan sus botones;
+    // y mientras la camara escribe se la deja tranquila
+    if (photoDialog.open || selectMode || savingShots > 0) {
       newPhotosDeadline = Date.now() + 25000;
       newPhotosTimer = setTimeout(checkNewPhotos, 1500);
       return;
