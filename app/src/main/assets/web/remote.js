@@ -48,7 +48,6 @@
   var stalledPolls = 0;
   var wasOffline = false;
   var wasShooting = false;
-  var reconnectTimer = null;
 
   var feedbackText = document.getElementById("feedbackText");
   var feedbackUse = feedbackEl.querySelector("use");
@@ -702,7 +701,7 @@
             stalledPolls = 0;
           }
           lastPreviewFrames = curFrames;
-          if (mjpegActive) setFps("LIVE MJPEG", "good", "i-radio");
+          if (mjpegActive) setFps(liveFpsText(), "good", "i-radio");
           else setFps("Reconectando...", null, "i-radio");
         }
       } else {
@@ -760,13 +759,68 @@
     return liveEnabled && !inGallery && !document.hidden;
   }
 
-  function restartMjpegStream() {
-    if (!streamWanted()) return;
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = null;
+  // Visor: la cámara envía como mucho dos fotogramas sin confirmar, y se confirman al pintarlos. Así, con mala red
+  // o un dispositivo lento bajan los fotogramas por segundo, pero no crece el retraso.
+  var ACK = new Uint8Array([1]);
+  var liveWs = null;
+  var liveRetry = null;
+  var liveBeat = null;
+  var liveUrl = null;
+  var paintingUrl = null;
+  var nextFrame = null;
+  var liveCount = 0;
+  var liveSince = 0;
+  var liveBase = null;
+  var liveDelay = 0;
+
+  function ackFrame() {
+    if (liveWs && liveWs.readyState === 1) liveWs.send(ACK);
+  }
+
+  function painted(ok) {
+    if (!paintingUrl) return;
+    if (ok) {
+      if (liveUrl) URL.revokeObjectURL(liveUrl);
+      liveUrl = paintingUrl;
+      liveCount++;
+      previewImg.hidden = false;
+      previewEmpty.hidden = true;
+    } else {
+      URL.revokeObjectURL(paintingUrl);
     }
-    mjpegActive = false;
+    paintingUrl = null;
+    ackFrame();
+    var buf = nextFrame;
+    nextFrame = null;
+    if (buf) paintFrame(buf);
+  }
+  previewImg.addEventListener("load", function () { painted(true); });
+  previewImg.addEventListener("error", function () { painted(false); });
+
+  function paintFrame(buf) {
+    if (paintingUrl) { nextFrame = buf; return; }
+    paintingUrl = URL.createObjectURL(new Blob([new Uint8Array(buf, 8)], { type: "image/jpeg" }));
+    previewImg.src = paintingUrl;
+  }
+
+  // Los relojes no coinciden: el retraso se cuenta sobre el fotograma que menos ha tardado en llegar
+  function noteDelay(buf) {
+    var v = new DataView(buf);
+    var diff = performance.now() - (v.getUint32(0) * 4294967296 + v.getUint32(4));
+    if (liveBase === null || diff < liveBase) liveBase = diff;
+    liveDelay += (diff - liveBase - liveDelay) * 0.1;
+  }
+
+  function liveFpsText() {
+    var now = performance.now();
+    var fps = liveSince ? Math.round(liveCount * 1000 / (now - liveSince)) : 0;
+    liveSince = now;
+    liveCount = 0;
+    return fps ? fps + " fps" + (liveDelay >= 100 ? " · +" + Math.round(liveDelay) + " ms" : "") : "EN VIVO";
+  }
+
+  function restartMjpegStream() {
+    stopMjpeg();
     startMjpegIfNeeded();
   }
 
@@ -774,27 +828,38 @@
     if (!streamWanted() || mjpegActive) return;
     mjpegActive = true;
     stalledPolls = 0;
-    previewImg.onload = function () {
-      previewImg.hidden = false;
-      previewEmpty.hidden = true;
+    liveSince = 0;
+    liveCount = 0;
+    liveBase = null;
+    liveDelay = 0;
+    paintingUrl = null;
+    nextFrame = null;
+    var ws = liveWs = new WebSocket("ws://" + location.host + "/live");
+    ws.binaryType = "arraybuffer";
+    ws.onmessage = function (e) {
+      if (ws !== liveWs) return;
+      noteDelay(e.data);
+      paintFrame(e.data);
     };
-    previewImg.onerror = function () {
-      mjpegActive = false;
-      if (streamWanted()) {
-        if (reconnectTimer) clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(function () {
-          reconnectTimer = null;
-          startMjpegIfNeeded();
-        }, 700);
-      }
+    ws.onclose = function () {
+      if (ws !== liveWs) return;
+      stopMjpeg();
+      liveRetry = setTimeout(startMjpegIfNeeded, 700);
     };
-    previewImg.src = "/stream.mjpg?t=" + Date.now();
+    // Sin fotogramas (durante un disparo) no hay confirmaciones: el latido evita que la cámara cierre
+    liveBeat = setInterval(function () {
+      if (ws.readyState === 1) ws.send(new Uint8Array(0));
+    }, 2000);
   }
 
   function stopMjpeg() {
+    clearTimeout(liveRetry);
     if (!mjpegActive) return;
     mjpegActive = false;
-    previewImg.removeAttribute("src");
+    clearInterval(liveBeat);
+    var ws = liveWs;
+    liveWs = null;
+    ws.close();
   }
 
   liveToggleBtn.addEventListener("click", function () {

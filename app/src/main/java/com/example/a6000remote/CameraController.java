@@ -15,6 +15,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.os.SystemClock;
 import android.text.format.Formatter;
 import android.util.Log;
 import android.util.Pair;
@@ -87,6 +88,7 @@ public class CameraController {
     private final ByteBuffer lvDirectBuf = ByteBuffer.allocateDirect(LV_MAX_BYTES);
     private byte[] cachedJpeg;
     private long cachedJpegTimeMs = 0;
+    private long cachedJpegStamp = 0;
     private long framesCaptured = 0;
     private String previewError = "";
 
@@ -487,6 +489,27 @@ public class CameraController {
         return liveSeqRunning && cameraSeq != null;
     }
 
+    static class LiveFrame {
+        final byte[] jpeg;
+        final long stamp;
+
+        LiveFrame(byte[] jpeg, long stamp) {
+            this.jpeg = jpeg;
+            this.stamp = stamp;
+        }
+    }
+
+    // Fotograma recien leido, o null si la camara aun no tiene uno posterior a "after"
+    LiveFrame getFrameAfter(long after) {
+        if (!isLiveStreamReady()) return null;
+        synchronized (lvLock) {
+            // Con dos visores, uno aprovecha lo que acaba de leer el otro: cada lectura cuesta unos 17 ms
+            boolean fresh = cachedJpegStamp > after && SystemClock.elapsedRealtime() - cachedJpegStamp < 20L;
+            byte[] jpeg = fresh ? cachedJpeg : getPreviewJpeg();
+            return jpeg == null || cachedJpegStamp <= after ? null : new LiveFrame(jpeg, cachedJpegStamp);
+        }
+    }
+
     public byte[] getPreviewJpeg() {
         synchronized (lvLock) {
             long now = System.currentTimeMillis();
@@ -518,6 +541,7 @@ public class CameraController {
                 byte[] jpeg = new byte[size];
                 lvDirectBuf.rewind();
                 lvDirectBuf.get(jpeg, 0, size);
+                if (!Arrays.equals(jpeg, cachedJpeg)) cachedJpegStamp = SystemClock.elapsedRealtime();
                 cachedJpeg = jpeg;
                 cachedJpegTimeMs = now;
                 lastFrameOkMs = now;

@@ -1,15 +1,18 @@
 package com.example.a6000remote;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.util.Base64;
 import android.util.Log;
 import fi.iki.elonen.NanoHTTPD;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
-import java.util.Arrays;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -84,6 +87,10 @@ public class RemoteServer extends NanoHTTPD {
             }
             if ("/remote.js".equals(uri)) {
                 return serveAsset("web/remote.js", "application/javascript; charset=utf-8");
+            }
+
+            if ("/live".equals(uri)) {
+                return openLiveSocket(session);
             }
 
             if ("/stream.mjpg".equals(uri)) {
@@ -318,53 +325,167 @@ public class RemoteServer extends NanoHTTPD {
         try { return Long.parseLong(s); } catch (Exception e) { return def; }
     }
 
-    // El envio normal de NanoHTTPD trocea cada fotograma en unas nueve escrituras, y con Nagle cada una espera
-    // al acuse del cliente: aqui sale de una vez
-    private class MjpegResponse extends Response {
-        // El reloj del sistema redondea las esperas hacia arriba: 25 da unos 30 fotogramas por segundo
-        private static final long FRAME_GAP_MS = 25L;
-        private static final long BUSY_GAP_MS = 80L;
+    // El reloj del sistema redondea las esperas hacia arriba: 25 da unos 30 fotogramas por segundo
+    private static final long FRAME_GAP_MS = 25L;
+    private static final long BUSY_GAP_MS = 80L;
 
+    private static class Viewer {
+        long lastStamp;
+        long lastServedAt;
+    }
+
+    // Espera al siguiente fotograma para ese visor; null si no llega a tiempo (disparando, app en segundo plano)
+    private CameraController.LiveFrame nextFrame(Viewer v, long timeoutMs) throws InterruptedException {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        synchronized (v) {
+            while (true) {
+                long now = SystemClock.elapsedRealtime();
+                long rest = v.lastServedAt + (controlRequests.get() > 0 ? BUSY_GAP_MS : FRAME_GAP_MS) - now;
+                if (rest <= 0) {
+                    CameraController.LiveFrame f = controller.getFrameAfter(v.lastStamp);
+                    if (f != null) {
+                        v.lastStamp = f.stamp;
+                        v.lastServedAt = now;
+                        return f;
+                    }
+                    rest = controller.isLiveStreamReady() ? 5L : 60L;
+                }
+                if (now > deadline) return null;
+                Thread.sleep(rest);
+            }
+        }
+    }
+
+    // NanoHTTPD trocea cada envio en varias escrituras: aqui sale todo de una vez
+    private static void writeFrame(OutputStream out, String head, byte[] jpeg, String tail) throws IOException {
+        byte[] h = head.getBytes();
+        byte[] t = tail.getBytes();
+        byte[] buf = new byte[h.length + jpeg.length + t.length];
+        System.arraycopy(h, 0, buf, 0, h.length);
+        System.arraycopy(jpeg, 0, buf, h.length, jpeg.length);
+        System.arraycopy(t, 0, buf, h.length + jpeg.length, t.length);
+        out.write(buf);
+    }
+
+    private Response openLiveSocket(IHTTPSession session) throws Exception {
+        Map<String, String> h = session.getHeaders();
+        String key = h.get("sec-websocket-key");
+        String origin = h.get("origin");
+        // Un WebSocket no tiene la proteccion de origen del navegador: sin esto, cualquier web podria ver el visor
+        if (key == null || origin == null || !origin.equals("http://" + h.get("host"))) {
+            return jsonError(Response.Status.FORBIDDEN, "Conexion no permitida");
+        }
+        byte[] sha = MessageDigest.getInstance("SHA-1").digest((key.trim() + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes());
+        return new LiveSocket(((HTTPSession) session).getInputStream(), Base64.encodeToString(sha, Base64.NO_WRAP));
+    }
+
+    // El visor de la web. Cada fotograma se confirma al pintarlo y nunca hay mas de dos sin confirmar:
+    // si la red o el dispositivo van justos se envian menos, en vez de acumularse y verse cada vez con mas retraso
+    private class LiveSocket extends Response {
+        private static final int MAX_IN_FLIGHT = 2;
+        private final InputStream in;
+        private final String accept;
+        private final Viewer viewer = new Viewer();
+        private int inFlight;
+        private boolean closed;
+
+        LiveSocket(InputStream in, String accept) {
+            super("");
+            this.in = in;
+            this.accept = accept;
+        }
+
+        @Override
+        protected void send(OutputStream out) {
+            try {
+                out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes());
+                Thread reader = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        readAcks();
+                    }
+                }, "live-acks");
+                reader.setDaemon(true);
+                reader.start();
+                while (true) {
+                    synchronized (this) {
+                        while (!closed && inFlight >= MAX_IN_FLIGHT) wait();
+                        if (closed) break;
+                    }
+                    CameraController.LiveFrame f = nextFrame(viewer, 1000L);
+                    if (f == null) continue;
+                    synchronized (this) {
+                        inFlight++;
+                    }
+                    out.write(message(f));
+                }
+            } catch (Exception ignored) {
+                // El visor se ha ido
+            } finally {
+                try { out.close(); } catch (Exception ignored) {}
+            }
+        }
+
+        // Mensaje binario: 8 bytes con la marca de tiempo y el JPEG
+        private byte[] message(CameraController.LiveFrame f) {
+            int len = f.jpeg.length + 8;
+            int head = len < 65536 ? 4 : 10;
+            byte[] m = new byte[head + len];
+            m[0] = (byte) 0x82;
+            m[1] = (byte) (head == 4 ? 126 : 127);
+            for (int i = head - 1, v = len; i > 1; i--, v >>>= 8) m[i] = (byte) v;
+            for (int i = 0; i < 8; i++) m[head + i] = (byte) (f.stamp >>> (56 - 8 * i));
+            System.arraycopy(f.jpeg, 0, m, head + 8, f.jpeg.length);
+            return m;
+        }
+
+        // Cualquier mensaje corto del visor confirma un fotograma. El socket vence a los 5 s sin noticias:
+        // la web manda ademas un latido vacio cada 2 s
+        private void readAcks() {
+            try {
+                while (true) {
+                    int op = in.read();
+                    int size = in.read() & 0x7F;
+                    if (op < 0 || (op & 0x0F) == 8 || size > 125) break;
+                    for (int i = 0; i < size + 4; i++) if (in.read() < 0) return;
+                    if (size > 0) {
+                        synchronized (this) {
+                            if (inFlight > 0) inFlight--;
+                            notifyAll();
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                synchronized (this) {
+                    closed = true;
+                    notifyAll();
+                }
+            }
+        }
+    }
+
+    // Flujo continuo, para otros programas que abran /stream.mjpg
+    private class MjpegResponse extends Response {
         MjpegResponse() {
             super("");
         }
 
         @Override
         protected void send(OutputStream out) {
+            Viewer v = new Viewer();
             try {
                 out.write(("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=a6000frame\r\n"
                         + "Cache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes());
-                byte[] buf = new byte[0];
-                byte[] last = null;
-                int misses = 0;
-                long sentAt = 0;
                 while (true) {
-                    long start = System.currentTimeMillis();
-                    byte[] jpg = controller.isLiveStreamReady() ? controller.getPreviewJpeg() : null;
-                    if (jpg == null) {
-                        if (!controller.isShooting() && ++misses > 80) break;
-                        Thread.sleep(60L);
-                        continue;
+                    CameraController.LiveFrame f = nextFrame(v, 5000L);
+                    if (f == null) {
+                        if (controller.isShooting()) continue;
+                        break;
                     }
-                    misses = 0;
-                    // Repetido: se espera al siguiente, pero cada 2 s se reenvia para notar si el cliente se ha ido
-                    if (start - sentAt < 2000L && (jpg == last || Arrays.equals(jpg, last))) {
-                        Thread.sleep(5L);
-                        continue;
-                    }
-                    last = jpg;
-                    sentAt = start;
-                    byte[] head = ("--a6000frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
-                            + jpg.length + "\r\n\r\n").getBytes();
-                    int len = head.length + jpg.length + 2;
-                    if (buf.length < len) buf = new byte[len + 8192];
-                    System.arraycopy(head, 0, buf, 0, head.length);
-                    System.arraycopy(jpg, 0, buf, head.length, jpg.length);
-                    buf[len - 2] = '\r';
-                    buf[len - 1] = '\n';
-                    out.write(buf, 0, len);
-                    long rest = (controlRequests.get() > 0 ? BUSY_GAP_MS : FRAME_GAP_MS) - (System.currentTimeMillis() - start);
-                    if (rest > 0) Thread.sleep(rest);
+                    writeFrame(out, "--a6000frame\r\nContent-Type: image/jpeg\r\nX-Frame: " + f.stamp
+                            + "\r\nContent-Length: " + f.jpeg.length + "\r\n\r\n", f.jpeg, "\r\n");
                 }
             } catch (Exception ignored) {
                 // El cliente se ha ido
