@@ -24,6 +24,7 @@
     "Refresh": "Actualizar",
     "Waiting for live view...": "Esperando señal de Live View...",
     "Live preview from the Sony ILCE-6000": "Vista previa en vivo de la Sony ILCE-6000",
+    "Full preview": "Vista previa completa",
     "Lens: --": "Objetivo: --",
     "Ready": "Listo",
     "Exit full screen": "Salir de pantalla completa",
