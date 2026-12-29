@@ -768,12 +768,12 @@ public class CameraController {
             }
             runAutoFocusAndWait(res, 3000);
             res.put("ok", true);
-            if (res.optBoolean("afDone", false)) {
-                res.put("message", res.optBoolean("focused", false) ? Lang.web("AF: enfocado", "AF: in focus") : Lang.web("AF: sin enfoque", "AF: not in focus"));
-            } else {
-                res.put("message", Lang.web("AF disparado (sin respuesta aun)", "AF started (no answer yet)"));
-            }
-            notifyEvent(res.optString("message"));
+            boolean done = res.optBoolean("afDone", false);
+            boolean focused = res.optBoolean("focused", false);
+            String es = !done ? "AF disparado (sin respuesta aun)" : focused ? "AF: enfocado" : "AF: sin enfoque";
+            String en = !done ? "AF started (no answer yet)" : focused ? "AF: in focus" : "AF: not in focus";
+            res.put("message", Lang.web(es, en));
+            notifyEvent(Lang.screen(es, en));
         } catch (Throwable t) {
             try {
                 res.put("ok", false);
@@ -850,10 +850,12 @@ public class CameraController {
             res.put("readback", lastFocusPoint);
             runAutoFocusAndWait(res, 3000);
             res.put("ok", true);
-            res.put("message", res.optBoolean("afDone", false)
-                    ? (res.optBoolean("focused", false) ? Lang.web("AF tactil: enfocado", "Touch AF: in focus") : Lang.web("AF tactil: sin enfoque", "Touch AF: not in focus"))
-                    : Lang.web("AF tactil lanzado (sin respuesta aun)", "Touch AF started (no answer yet)"));
-            notifyEvent(res.optString("message"));
+            boolean done = res.optBoolean("afDone", false);
+            boolean focused = res.optBoolean("focused", false);
+            String es = !done ? "AF tactil lanzado (sin respuesta aun)" : focused ? "AF tactil: enfocado" : "AF tactil: sin enfoque";
+            String en = !done ? "Touch AF started (no answer yet)" : focused ? "Touch AF: in focus" : "Touch AF: not in focus";
+            res.put("message", Lang.web(es, en));
+            notifyEvent(Lang.screen(es, en));
         } catch (Throwable t) {
             Log.w(TAG, "touchAf: " + t);
             try {
@@ -905,8 +907,10 @@ public class CameraController {
             res.put("ok", true);
             res.put("on", magOn);
             res.put("ratio", magRatio);
-            res.put("message", on ? Lang.web("Lupa ", "Magnifier ") + ratio + "%" : Lang.web("Lupa desactivada", "Magnifier off"));
-            notifyEvent(res.optString("message"));
+            String es = on ? "Lupa " + ratio + "%" : "Lupa desactivada";
+            String en = on ? "Magnifier " + ratio + "%" : "Magnifier off";
+            res.put("message", Lang.web(es, en));
+            notifyEvent(Lang.screen(es, en));
         } catch (Throwable t) {
             Log.w(TAG, "setMagnify: " + t);
             try {

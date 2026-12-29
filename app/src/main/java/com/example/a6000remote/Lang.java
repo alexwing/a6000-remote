@@ -4,7 +4,9 @@ import java.util.Locale;
 
 /** Texts in Spanish and English, side by side where they are used. */
 final class Lang {
-    private static volatile boolean webSpanish = false;
+    // Each request keeps its own language: two open pages may use different ones
+    private static final ThreadLocal<Boolean> requestSpanish = new ThreadLocal<Boolean>();
+    private static volatile boolean lastSpanish = false;
 
     private Lang() {}
 
@@ -13,12 +15,14 @@ final class Lang {
         return "es".equals(Locale.getDefault().getLanguage()) ? es : en;
     }
 
-    /** API answers: follow the language chosen in the web page that sent the last request. */
+    /** API answers: follow the language of the request handled by this thread, or of the last one on other threads. */
     static String web(String es, String en) {
-        return webSpanish ? es : en;
+        Boolean spanish = requestSpanish.get();
+        return (spanish != null ? spanish : lastSpanish) ? es : en;
     }
 
     static void useCookie(String cookie) {
-        webSpanish = cookie != null && cookie.contains("lang=es");
+        lastSpanish = cookie != null && cookie.contains("lang=es");
+        requestSpanish.set(lastSpanish);
     }
 }
