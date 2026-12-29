@@ -7,6 +7,12 @@ gallery. Nothing to install on the phone, no cloud, no account.
 The page is available in **English and Spanish** (button in the header). The camera screen follows the language set in
 the camera menu.
 
+![The web remote in a desktop browser: live view, shooting controls and focus settings](docs/web-desktop.jpg)
+
+| On the camera | QR code to open the remote |
+| --- | --- |
+| ![Camera screen with the address of the remote over the live view](docs/camera-screen.jpg) | ![Camera screen with a QR code and the address](docs/camera-connect.jpg) |
+
 ## What it does
 
 - **Live view** at about 20-25 fps, over a WebSocket that never queues more than two frames, so a slow network lowers
