@@ -686,7 +686,7 @@
         if (!liveEnabled || inGallery) {
           setFps("Pausado", null, "i-pause");
           stalledPolls = 0;
-        } else if (isShooting) {
+        } else if (isShooting && !st.shot.timerMs) {
           setFps("Capturando...", "warn", "i-aperture");
           stalledPolls = 0;
         } else {
@@ -722,7 +722,33 @@
   }
 
   // La cámara captura la foto y la escribe después: solo se da por buena cuando está en la tarjeta
+  var timerEnd = 0;
+  var timerTick = null;
+
+  function showCountdown() {
+    var left = Math.ceil((timerEnd - Date.now()) / 1000);
+    if (left > 0) {
+      setFeedback("Foto en " + left + " s. Dispara otra vez para cancelar.", false);
+    } else {
+      clearInterval(timerTick);
+      timerTick = null;
+    }
+  }
+
+  // Autodisparador: el estado llega cada 1,8 s; entre medias la cuenta sigue aquí
+  function updateCountdown(ms) {
+    timerEnd = ms > 0 ? Date.now() + ms : 0;
+    if (ms > 0 && !timerTick) {
+      timerTick = setInterval(showCountdown, 500);
+      showCountdown();
+    } else if (!ms && timerTick) {
+      clearInterval(timerTick);
+      timerTick = null;
+    }
+  }
+
   function updateShots(shot) {
+    updateCountdown(shot.timerMs || 0);
     var saved = shot.saved || 0;
     var lost = shot.lost || 0;
     var saving = shot.saving || 0;

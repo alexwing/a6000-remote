@@ -98,6 +98,10 @@ public class CameraController {
     private volatile String lastShotTime = "";
     private volatile String lastShotStatus = "Listo";
     private volatile int totalShots = 0;
+    private volatile int selfTimerSec = 0;
+    // Fin de la cuenta atras del autodisparador (reloj elapsedRealtime); 0 si no hay
+    private volatile long timerEndsAt = 0;
+    private volatile boolean timerCancelled = false;
     private volatile int failedShots = 0;
     // Sin archivos nuevos en 45 s se da por perdido: deja margen a la reduccion de ruido de las exposiciones largas
     private final PhotoSaveWatch saveWatch = new PhotoSaveWatch(
@@ -204,6 +208,10 @@ public class CameraController {
         public void run() {
             if (!shooting) return;
             shooting = false;
+            if (timerEndsAt > 0) {
+                timerEndsAt = 0;
+                try { cameraEx.cancelSelfTimerShutter(); } catch (Throwable ignored) {}
+            }
             shotFailed();
             lastShotStatus = "Timeout";
             try { if (cameraEx != null) cameraEx.cancelTakePicture(); } catch (Throwable ignored) {}
@@ -289,8 +297,14 @@ public class CameraController {
                 cameraEx.setShutterListener(new CameraEx.ShutterListener() {
                     @Override
                     public void onShutter(int status, CameraEx cam) {
+                        // La cuenta atras la ha cancelado el usuario: no es un fallo
+                        if (timerCancelled && status == CameraEx.ShutterListener.STATUS_CANCELED) {
+                            timerCancelled = false;
+                            return;
+                        }
                         mainHandler.removeCallbacks(shotTimeoutRunnable);
                         shooting = false;
+                        timerEndsAt = 0;
                         if (status == CameraEx.ShutterListener.STATUS_OK) {
                             totalShots++;
                             lastShotStatus = "Guardando...";
@@ -320,6 +334,7 @@ public class CameraController {
                 });
                 metaCacheAtMs = 0;
                 restoreColor();
+                selfTimerSec = cameraEx.createParametersModifier(normalCam.getParameters()).getSelfTimer();
                 registerExtraListeners();
             } else {
                 normalCam = Camera.open();
@@ -516,7 +531,7 @@ public class CameraController {
             if (cachedJpeg != null && (now - cachedJpegTimeMs) < 10L) {
                 return cachedJpeg;
             }
-            if (shooting || !liveSeqRunning || cameraSeq == null) {
+            if ((shooting && timerEndsAt == 0) || !liveSeqRunning || cameraSeq == null) {
                 return cachedJpeg;
             }
 
@@ -948,6 +963,12 @@ public class CameraController {
                 return res;
             }
             synchronized (shootLock) {
+                if (timerEndsAt > 0) {
+                    cancelSelfTimer();
+                    res.put("ok", true);
+                    res.put("message", "Cuenta atras cancelada");
+                    return res;
+                }
                 if (shooting) {
                     res.put("ok", false);
                     res.put("error", "Disparo en curso");
@@ -1028,11 +1049,45 @@ public class CameraController {
         }
     }
 
+    // Con el autodisparador puesto la camara rechaza takePicture: tiene su propia orden, y el visor sigue hasta la foto
+    private void startSelfTimer() {
+        long waitMs = selfTimerSec * 1000L;
+        mainHandler.removeCallbacks(shotTimeoutRunnable);
+        mainHandler.postDelayed(shotTimeoutRunnable, waitMs + 8000L);
+        saveWatch.beforeShot();
+        timerCancelled = false;
+        timerEndsAt = SystemClock.elapsedRealtime() + waitMs;
+        cameraEx.startSelfTimerShutter();
+        notifyEvent("Foto en " + selfTimerSec + " s (dispara otra vez para cancelar)");
+    }
+
+    private void cancelSelfTimer() {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (timerEndsAt == 0 || cameraEx == null) return;
+                timerEndsAt = 0;
+                timerCancelled = true;
+                mainHandler.removeCallbacks(shotTimeoutRunnable);
+                try { cameraEx.cancelSelfTimerShutter(); } catch (Throwable t) { warnOnce("cancelSelfTimer", t); }
+                saveWatch.shotFailed();
+                lastShotStatus = "Cancelado";
+                shooting = false;
+                notifyEvent("Cuenta atras cancelada");
+            }
+        });
+    }
+
     private void takePictureNow() {
         if (normalCam == null) return;
         try {
             shooting = true;
+            timerCancelled = false;
             lastShotStatus = "Disparando...";
+            if (cameraEx != null && selfTimerSec > 0) {
+                startSelfTimer();
+                return;
+            }
             if (cameraEx != null) {
                 stopLiveViewSequence();
                 previewRunning = false;
@@ -1051,6 +1106,7 @@ public class CameraController {
         } catch (Throwable t) {
             mainHandler.removeCallbacks(shotTimeoutRunnable);
             shooting = false;
+            timerEndsAt = 0;
             shotFailed();
             lastShotStatus = "Err: " + t.getMessage();
             try { if (cameraEx != null) cameraEx.cancelTakePicture(); } catch (Throwable ignored) {}
@@ -1858,6 +1914,7 @@ public class CameraController {
 
             JSONObject shotObj = new JSONObject();
             shotObj.put("shooting", shooting);
+            shotObj.put("timerMs", timerEndsAt > 0 ? Math.max(1L, timerEndsAt - SystemClock.elapsedRealtime()) : 0L);
             shotObj.put("total", totalShots);
             shotObj.put("saving", saveWatch.pending());
             shotObj.put("saved", saveWatch.saved());
@@ -1903,7 +1960,7 @@ public class CameraController {
             JSONObject expObj = new JSONObject();
             Camera cam = normalCam;
             CameraEx camEx = cameraEx;
-            if (cam != null && !shooting) {
+            if (cam != null && (!shooting || timerEndsAt > 0)) {
                 try {
                     Camera.Parameters p = cam.getParameters();
                     expObj.put("ev", p.getExposureCompensation());
@@ -1950,7 +2007,8 @@ public class CameraController {
                         expObj.put("shutter", ssStr);
                         expObj.put("iso", m.getISOSensitivity());
                         expObj.put("driveMode", safeStr(m.getDriveMode()));
-                        expObj.put("selfTimer", m.getSelfTimer());
+                        selfTimerSec = m.getSelfTimer();
+                        expObj.put("selfTimer", selfTimerSec);
                         expObj.put("colorMode", safeStr(m.getColorMode()));
                         expObj.put("focusArea", safeStr(m.getFocusAreaMode()));
                         expObj.put("focusPoint", pairStr(m.getFocusPoint()));
