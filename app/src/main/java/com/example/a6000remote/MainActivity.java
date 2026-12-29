@@ -62,7 +62,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
     private OwnNetwork ownNetwork;
     private ConnectPanel connectPanel;
     private long panelOpenedAtMs = 0;
-    private int panelStep = 0; // 0 automatico, 1 QR de la Wi-Fi, 2 QR de la web
+    private int panelStep = 0; // 0 automatic, 1 Wi-Fi QR, 2 web QR
     private long fallbackAtMs = 0;
     private int noIpTicks = 0;
     private long lastWifiResetAtMs = 0;
@@ -115,21 +115,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         topCard.setPadding(14, 10, 14, 10);
 
         TextView title = new TextView(this);
-        title.setText("ILCE-6000  |  Control Remoto Web");
+        title.setText(Lang.screen("ILCE-6000  |  Control Remoto Web", "ILCE-6000  |  Web Remote Control"));
         title.setTextColor(Color.rgb(238, 242, 247));
         title.setTextSize(15f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         topCard.addView(title);
 
         urlView = new TextView(this);
-        urlView.setText("Iniciando servidor...");
+        urlView.setText(Lang.screen("Iniciando servidor...", "Starting server..."));
         urlView.setTextColor(Color.rgb(96, 165, 250));
         urlView.setTextSize(17f);
         urlView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         topCard.addView(urlView);
 
         exposureView = new TextView(this);
-        exposureView.setText("Camara lista");
+        exposureView.setText(Lang.screen("Camara lista", "Camera ready"));
         exposureView.setTextColor(Color.rgb(152, 164, 184));
         exposureView.setTextSize(13f);
         exposureView.setTypeface(Typeface.MONOSPACE);
@@ -147,7 +147,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         bottomCard.setPadding(14, 8, 14, 8);
 
         eventView = new TextView(this);
-        eventView.setText("MENU: Salir  |  Fn: Conectar movil");
+        eventView.setText(Lang.screen("MENU: Salir  |  Fn: Conectar movil", "MENU: Exit  |  Fn: Connect phone"));
         eventView.setTextColor(Color.rgb(74, 222, 128));
         eventView.setTextSize(13f);
         bottomCard.addView(eventView);
@@ -282,11 +282,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onCameraEvent(String summary) {
         if (eventView != null) {
-            eventView.setText(summary + "  |  MENU: Salir  |  Fn: Conectar");
+            eventView.setText(summary + Lang.screen("  |  MENU: Salir  |  Fn: Conectar", "  |  MENU: Exit  |  Fn: Connect"));
         }
     }
 
-    // Hilo de fondo: buildStatusJson hace IPC bloqueante (getParameters) y registerReceiver
+    // Background thread: buildStatusJson makes blocking IPC calls (getParameters) and uses registerReceiver
     private class HudPoll implements Runnable {
         private final Handler handler;
 
@@ -360,8 +360,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
             String ssid = controller.getWifiSsid();
             if ("0.0.0.0".equals(ip)) {
                 noIpTicks++;
-                urlView.setText("Conectando Wi-Fi (" + noIpTicks + "s)" + (ssid.length() > 0 ? " " + ssid : "") + "..."
-                        + (noIpTicks > 10 ? "  Fn: red propia" : ""));
+                urlView.setText(Lang.screen("Conectando Wi-Fi (", "Connecting to Wi-Fi (") + noIpTicks + "s)" + (ssid.length() > 0 ? " " + ssid : "") + "..."
+                        + (noIpTicks > 10 ? Lang.screen("  Fn: red propia", "  Fn: own network") : ""));
                 if (wifiManager != null) {
                     if (wifiManager.getWifiState() == WifiManager.WIFI_STATE_DISABLED) {
                         wifiManager.setWifiEnabled(true);
@@ -383,7 +383,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                 }
             } else {
                 noIpTicks = 0;
-                // Con la camara recien encendida la IP llega despues de onResume
+                // Right after the camera is turned on, the IP arrives after onResume
                 applyStaticIpOnce();
                 if (wifiLock != null && !wifiLock.isHeld()) {
                     try { wifiLock.acquire(); } catch (Throwable ignored) {}
@@ -402,18 +402,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
             fallbackAtMs = 0;
         } else if (fallbackAtMs > 0 && System.currentTimeMillis() > fallbackAtMs) {
             setOwnNetwork(false, 0);
-            onCameraEvent("Nadie se ha conectado: vuelve la red anterior");
+            onCameraEvent(Lang.screen("Nadie se ha conectado: vuelve la red anterior", "Nobody connected: going back to the previous network"));
             return;
         }
         urlView.setText(ownNetwork.isReady()
                 ? "http://" + OwnNetwork.IP + ":" + RemoteServer.PORT + "  (" + ownNetwork.getSsid() + ")"
-                : ownNetwork.getError().length() > 0 ? ownNetwork.getError() : "Creando la red de la camara...");
+                : ownNetwork.getError().length() > 0 ? ownNetwork.getError() : Lang.screen("Creando la red de la camara...", "Creating the camera's network..."));
         updatePanel();
     }
 
-    // Cambia entre la red de casa y la de la camara. fallbackSec > 0 solo cuando se pide desde la web.
+    // Switches between the home network and the camera's own. fallbackSec > 0 only when requested from the web.
     private void setOwnNetwork(boolean own, int fallbackSec) {
-        // Con vuelta automatica no se guarda: es una prueba hasta que se elige en la camara
+        // With automatic fallback it is not saved: it is a trial until chosen on the camera
         if (fallbackSec == 0) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_OWN, own).commit();
         }
@@ -426,7 +426,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         } else {
             ownNetwork.stop();
             controller.setOwnNetwork(null, 0);
-            // Tras cerrar el grupo, reconnect() no recupera la red de casa: hay que reiniciar la Wi-Fi
+            // After closing the group, reconnect() does not bring back the home network: Wi-Fi has to be restarted
             try { wifiManager.setWifiEnabled(false); } catch (Throwable ignored) {}
             uiHandler.postDelayed(new Runnable() {
                 @Override
@@ -440,7 +440,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void requestNetwork(final boolean own, final int fallbackSec) {
-        // Margen para que la respuesta HTTP salga antes de cortar la red
+        // Leaves time for the HTTP response to go out before the network is cut
         uiHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -467,33 +467,33 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
     private void updatePanel() {
         if (!isPanelOpen()) return;
         if (server.getLastPageAtMs() > panelOpenedAtMs) {
-            closePanel(); // el movil ya ha abierto la web
+            closePanel(); // the phone has already opened the web page
             return;
         }
         String url = "http://" + controller.getWifiIp() + ":" + RemoteServer.PORT;
         if (!ownNetwork.isActive()) {
-            String keys = "Centro: crear la red de la camara\nMENU: cerrar";
+            String keys = Lang.screen("Centro: crear la red de la camara\nMENU: cerrar", "Center: create the camera's network\nMENU: close");
             if ("0.0.0.0".equals(controller.getWifiIp())) {
-                connectPanel.show("", "Sin conexion Wi-Fi", "Fuera de casa, la camara puede crear su propia red.", keys);
+                connectPanel.show("", Lang.screen("Sin conexion Wi-Fi", "No Wi-Fi connection"), Lang.screen("Fuera de casa, la camara puede crear su propia red.", "Away from home, the camera can create its own network."), keys);
             } else {
-                connectPanel.show(url, "Abre el mando", "Con el movil en la red " + controller.getWifiSsid()
-                        + ", escanea el codigo.\n\n" + url, keys);
+                connectPanel.show(url, Lang.screen("Abre el mando", "Open the remote"), Lang.screen("Con el movil en la red ", "With your phone on the network ") + controller.getWifiSsid()
+                        + Lang.screen(", escanea el codigo.\n\n", ", scan the code.\n\n") + url, keys);
             }
             return;
         }
-        String back = "Centro: volver a la Wi-Fi de casa\nMENU: cerrar";
+        String back = Lang.screen("Centro: volver a la Wi-Fi de casa\nMENU: cerrar", "Center: back to home Wi-Fi\nMENU: close");
         if (ownNetwork.getError().length() > 0) {
-            connectPanel.show("", "No se pudo crear la red", ownNetwork.getError(), "Derecha: reintentar\n" + back);
+            connectPanel.show("", Lang.screen("No se pudo crear la red", "Could not create the network"), ownNetwork.getError(), Lang.screen("Derecha: reintentar\n", "Right: try again\n") + back);
         } else if (!ownNetwork.isReady()) {
-            connectPanel.show("", "Creando la red...", "Suele tardar unos segundos.", back);
+            connectPanel.show("", Lang.screen("Creando la red...", "Creating the network..."), Lang.screen("Suele tardar unos segundos.", "It usually takes a few seconds."), back);
         } else if (panelStep == 2 || (panelStep == 0 && ownNetwork.getStationCount() > 0)) {
-            connectPanel.show(url, "2. Abre el mando", "Escanea este codigo.\n\n" + url,
-                    "Izquierda: ver el codigo Wi-Fi\n" + back);
+            connectPanel.show(url, Lang.screen("2. Abre el mando", "2. Open the remote"), Lang.screen("Escanea este codigo.\n\n", "Scan this code.\n\n") + url,
+                    Lang.screen("Izquierda: ver el codigo Wi-Fi\n", "Left: show the Wi-Fi code\n") + back);
         } else {
             connectPanel.show(OwnNetwork.wifiQr(ownNetwork.getSsid(), ownNetwork.getPassword()),
-                    "1. Conecta el movil", "Escanea este codigo.\n\nRed: " + ownNetwork.getSsid()
-                            + "\nClave: " + ownNetwork.getPassword(),
-                    "Derecha: ver el codigo de la web\n" + back);
+                    Lang.screen("1. Conecta el movil", "1. Connect your phone"), Lang.screen("Escanea este codigo.\n\nRed: ", "Scan this code.\n\nNetwork: ") + ownNetwork.getSsid()
+                            + Lang.screen("\nClave: ", "\nPassword: ") + ownNetwork.getPassword(),
+                    Lang.screen("Derecha: ver el codigo de la web\n", "Right: show the web code\n") + back);
         }
     }
 
@@ -574,7 +574,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                     }
                 }
                 if (adbdPath == null) {
-                    controller.setAdbError("libadbd.so no encontrado");
+                    controller.setAdbError(Lang.screen("libadbd.so no encontrado", "libadbd.so not found"));
                     return;
                 }
                 String lastErr = "";
@@ -598,16 +598,16 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                 }
                 adbRunning = up;
                 controller.setAdbActive(up);
-                controller.setAdbError(up ? "" : (lastErr.length() > 0 ? lastErr : "Puerto 5555 cerrado tras lanzar " + adbdPath));
+                controller.setAdbError(up ? "" : (lastErr.length() > 0 ? lastErr : Lang.screen("Puerto 5555 cerrado tras lanzar ", "Port 5555 closed after starting ") + adbdPath));
                 if (up) {
-                    notifyOnUi("ADB :5555 activo");
+                    notifyOnUi(Lang.screen("ADB :5555 activo", "ADB :5555 on"));
                 }
             }
         }, "adb-starter").start();
     }
 
-    // La renovacion DHCP de Android (a los ~144 s) hace timeout y desconecta ath0.
-    // Con IP estatica (la misma que ya dio el DHCP) no hay renovacion y el Wi-Fi no cae.
+    // Android's DHCP renewal (at ~144 s) times out and disconnects ath0.
+    // With a static IP (the one DHCP already gave) there is no renewal and the Wi-Fi stays up.
     private void applyStaticIpOnce() {
         try {
             if (wifiManager == null) return;
@@ -621,7 +621,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
             android.provider.Settings.System.putString(cr, "wifi_static_dns1", intToIp(d.dns1 != 0 ? d.dns1 : d.gateway));
             if (d.dns2 != 0) android.provider.Settings.System.putString(cr, "wifi_static_dns2", intToIp(d.dns2));
             android.provider.Settings.System.putInt(cr, "wifi_use_static_ip", 1);
-            notifyOnUi("IP fija " + intToIp(d.ipAddress) + " (sin DHCP)");
+            notifyOnUi(Lang.screen("IP fija ", "Static IP ") + intToIp(d.ipAddress) + Lang.screen(" (sin DHCP)", " (no DHCP)"));
             wifiManager.setWifiEnabled(false);
             uiHandler.postDelayed(new Runnable() {
                 @Override
@@ -630,7 +630,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                 }
             }, 1500L);
         } catch (Throwable t) {
-            notifyOnUi("IP fija err: " + t);
+            notifyOnUi(Lang.screen("IP fija err: ", "Static IP err: ") + t);
         }
     }
 

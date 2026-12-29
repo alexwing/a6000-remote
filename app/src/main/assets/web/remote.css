@@ -2,7 +2,7 @@
   color-scheme: light dark;
   accent-color: var(--accent);
 
-  /* Tokens de espaciado, radios y tipografía */
+  /* Spacing, radius and type tokens */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -19,16 +19,16 @@
   --fs-lg: 16px;
   --fs-xl: 18px;
   --tap: 44px;
-  --topbar-h: 49px; /* remote.js lo ajusta a la altura real de la cabecera */
-  /* Altura que el visor NO puede usar en escritorio (ver "Encaje en pantalla"): margenes del shell (2x12) + bordes de la
-     tarjeta (2) + fila de pestañas (45) + relleno del panel (2x8) + hueco visor-acciones (8) + fila de acciones (52) = 147,
-     mas 5 de holgura. Si sobra hueco bajo las acciones, baja este valor; si el panel hace scroll interno, sube. */
+  --topbar-h: 49px; /* remote.js sets it to the actual header height */
+  /* Height the live view can NOT use on desktop (see "Fit to screen"): shell margins (2x12) + card borders (2) +
+     tab row (45) + panel padding (2x8) + gap between live view and actions (8) + action row (52) = 147, plus 5 to
+     spare. If there is empty space under the actions, lower this value; if the panel scrolls inside, raise it. */
   --visor-chrome: 152px;
   --ease: 0.15s ease;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  /* Tema claro */
+  /* Light theme */
   --bg: #f3f5f8;
   --surface: #ffffff;
   --surface-2: #f6f8fb;
@@ -125,7 +125,7 @@ h1, h2, h3, p, dl, dd {
   margin: 0;
 }
 
-/* Mono solo para valores numéricos */
+/* Mono only for numeric values */
 .mono {
   font-family: var(--mono);
   font-size: 0.93em;
@@ -134,7 +134,7 @@ h1, h2, h3, p, dl, dd {
 .soft { color: var(--muted); }
 [hidden] { display: none !important; }
 
-/* Iconos (sprite en index.html) */
+/* Icons (sprite in index.html) */
 .icon {
   width: 1.25em;
   height: 1.25em;
@@ -148,7 +148,7 @@ h1, h2, h3, p, dl, dd {
   stroke-linejoin: round;
 }
 
-/* Etiqueta accesible: se oculta a la vista pero sigue dando nombre al botón */
+/* Accessible label: hidden from view but still names the button */
 @media (max-width: 600px) {
   .hide-sm {
     position: absolute;
@@ -160,7 +160,7 @@ h1, h2, h3, p, dl, dd {
   }
 }
 
-/* Botón de tema: sol en oscuro, luna en claro */
+/* Theme button: sun in dark, moon in light */
 .theme-label-dark { display: none; }
 .theme-label-light { display: inline-block; }
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-label-dark { display: inline-block; }
@@ -170,7 +170,7 @@ h1, h2, h3, p, dl, dd {
   :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-label-light { display: none; }
 }
 
-/* Cabecera */
+/* Header */
 .topbar {
   position: sticky;
   top: 0;
@@ -252,6 +252,9 @@ h1, h2, h3, p, dl, dd {
 
 @media (max-width: 520px) {
   .marca-sub { display: none; }
+  .topbar-der { flex-wrap: nowrap; width: 100%; }
+  .estado-pill { flex: 1 1 auto; min-width: 0; }
+  #connText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Layout */
@@ -281,7 +284,7 @@ h1, h2, h3, p, dl, dd {
   }
 }
 
-/* Tarjetas */
+/* Cards */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -330,7 +333,7 @@ h1, h2, h3, p, dl, dd {
   background: var(--border-strong);
 }
 
-/* Badges de estado */
+/* Status badges */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -359,7 +362,7 @@ h1, h2, h3, p, dl, dd {
   #tlStateBadge.is-good .icon { animation: pulse 1.4s ease-in-out infinite; }
 }
 
-/* Visor Live View */
+/* Live view */
 .visor-wrap {
   position: relative;
   width: 100%;
@@ -420,7 +423,7 @@ h1, h2, h3, p, dl, dd {
 }
 .hud-item .icon { width: 14px; height: 14px; opacity: 0.75; }
 
-/* Objetivo y zoom: línea pequeña en la esquina superior izquierda del visor */
+/* Lens and zoom: small line in the top left corner of the live view */
 .visor-lens {
   position: absolute;
   inset-block-start: var(--space-2);
@@ -443,7 +446,7 @@ h1, h2, h3, p, dl, dd {
   .hud-item .icon { display: none; }
 }
 
-/* Modo pantalla completa */
+/* Full-screen mode */
 .fs-ui { display: none; }
 
 .fs-lock { overflow: hidden; }
@@ -537,7 +540,7 @@ h1, h2, h3, p, dl, dd {
   to { opacity: 0; }
 }
 
-/* Botones */
+/* Buttons */
 button, .btn-primary, .btn-sec, .btn-danger, .btn-icon, .btn-shutter {
   font: inherit;
   cursor: pointer;
@@ -577,7 +580,7 @@ button:active:not(:disabled), .btn-sec:active, .btn-primary:active, .btn-danger:
 }
 .btn-sec .icon, .btn-icon .icon { color: var(--muted); transition: color var(--ease); }
 
-/* Estado activado (lupa, histograma, 24 MP) */
+/* Active state (magnifier, histogram, 24 MP) */
 .btn-sec.is-on {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -620,7 +623,7 @@ a.btn-sm { display: inline-flex; }
 .btn-icon { padding: 0; width: 40px; }
 .btn-icon .icon { color: var(--text); }
 
-/* Botón solo icono (herramientas de la fila de pestañas y acciones bajo el visor) */
+/* Icon-only button (tab row tools and actions under the live view) */
 .btn-ico {
   padding: 0;
   width: 36px;
@@ -628,7 +631,7 @@ a.btn-sm { display: inline-flex; }
 }
 .btn-ico .icon { width: 20px; height: 20px; }
 
-/* Fila única de acciones bajo el visor: AF a la izquierda, disparador al centro, zoom a la derecha */
+/* Single action row under the live view: AF on the left, shutter in the center, zoom on the right */
 .action-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -647,7 +650,7 @@ a.btn-sm { display: inline-flex; }
 #afResult { min-width: 0; }
 #afResult .badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Disparador: el control dominante */
+/* Shutter: the dominant control */
 .btn-shutter {
   min-height: 52px;
   padding: 0 var(--space-5);
@@ -689,8 +692,8 @@ a.btn-sm { display: inline-flex; }
 }
 .btn-zoom.is-active .icon { color: var(--on-accent); }
 
-/* Aviso de acción: superpuesto abajo a la izquierda del visor, encima del HUD. remote.js le pone .is-shown al
-   cambiar el texto y se atenúa a los 4 s si es OK; un error se queda hasta el siguiente aviso. */
+/* Action notice: over the bottom left of the live view, above the HUD. remote.js adds .is-shown when
+   the text changes and it fades after 4 s if OK; an error stays until the next notice. */
 .feedback {
   position: absolute;
   inset-inline-start: var(--space-2);
@@ -724,7 +727,7 @@ a.btn-sm { display: inline-flex; }
 }
 .feedback.is-err .icon { color: var(--on-bad); }
 
-/* Exposición y formularios */
+/* Exposure and forms */
 .stepper-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -773,7 +776,7 @@ a.btn-sm { display: inline-flex; }
   text-align: center;
   white-space: nowrap;
 }
-/* La caja decide el tamaño del valor: "1/4000s" cabe entre los dos botones también en columnas estrechas */
+/* The box sets the value size: "1/4000s" fits between the two buttons in narrow columns too */
 .stepper-box { container-type: inline-size; }
 @container (max-width: 190px) {
   .stepper-val { font-size: var(--fs-sm); }
@@ -863,7 +866,7 @@ select:disabled { opacity: 0.45; cursor: not-allowed; }
   background-position: calc(100% - 13px) 50%, calc(100% - 8px) 50%;
 }
 
-/* Deslizador y barra de progreso con estilo propio */
+/* Custom-styled slider and progress bar */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -916,7 +919,7 @@ progress::-webkit-progress-bar { background: var(--surface-3); border-radius: 4p
 progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; transition: width 0.3s ease; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 
-/* Intervalómetro */
+/* Interval timer */
 .tl-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -940,7 +943,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   min-height: 44px;
 }
 
-/* Galería */
+/* Gallery */
 .bulk-bar {
   display: flex;
   align-items: center;
@@ -1074,7 +1077,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   font-variant-numeric: tabular-nums;
 }
 
-/* Dispositivo */
+/* Device */
 .card-compact h2 {
   margin-bottom: var(--space-3);
 }
@@ -1100,7 +1103,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 }
 .kv-list dd { text-align: right; overflow-wrap: anywhere; }
 
-/* Diálogos */
+/* Dialogs */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -1290,7 +1293,7 @@ dialog::backdrop {
   gap: var(--space-2);
 }
 
-/* Enfoque táctil e histograma */
+/* Touch focus and histogram */
 .field[hidden] { display: none; }
 
 .hist-canvas {
@@ -1318,7 +1321,7 @@ dialog::backdrop {
 .af-box.is-fail { border-color: #ef4444; }
 .af-box.is-fading { opacity: 0; }
 
-/* Puntos del apilado de enfoque, numerados sobre el visor */
+/* Focus stacking points, numbered over the live view */
 .stack-mark {
   position: absolute;
   width: 32px;
@@ -1346,9 +1349,9 @@ dialog::backdrop {
 
 .adv-hint { font-size: var(--fs-xs); margin: 0; }
 
-/* Panel de ajustes con pestañas de icono (columna derecha).
-   Escritorio: sticky bajo la cabecera, con scroll interno y la barra de pestañas fija arriba.
-   Una columna: va tras el visor y la barra de pestañas se queda pegada bajo la cabecera. */
+/* Settings panel with icon tabs (right column).
+   Desktop: sticky under the header, with inner scroll and the tab bar fixed on top.
+   Single column: it comes after the live view and the tab bar sticks under the header. */
 .tabs-card {
   display: flex;
   flex-direction: column;
@@ -1413,8 +1416,8 @@ dialog::backdrop {
   padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
-/* Panel izquierdo: la barra de pestañas lleva a su derecha las herramientas de la pestaña activa.
-   Las pestañas son las mismas (.tabbar/.tab) pero de ancho fijo para dejar sitio a las herramientas. */
+/* Left panel: the tab bar carries the active tab's tools on its right.
+   Same tabs (.tabbar/.tab) but fixed width, to leave room for the tools. */
 .viewbar {
   position: sticky;
   top: var(--topbar-h);
@@ -1457,8 +1460,8 @@ dialog::backdrop {
 .tabs-card .stepper-grid { margin-bottom: 0; }
 .tabs-card .card-head { margin-bottom: var(--space-2); }
 
-/* Encaje en pantalla (escritorio): cabecera + los dos paneles caben en 100dvh, sin scroll de página.
-   Cada panel hace scroll por dentro si hiciera falta. Por debajo de 560 px de alto se deja el scroll normal. */
+/* Fit to screen (desktop): header + both panels fit in 100dvh, with no page scroll.
+   Each panel scrolls inside if needed. Below 560 px tall, normal scrolling is kept. */
 @media (min-width: 1000px) {
   .tabbar { position: static; flex: none; }
   .viewbar { position: static; }
@@ -1485,8 +1488,8 @@ dialog::backdrop {
   .gallery-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .gallery-panel .bulk-bar { position: static; }
 
-  /* Altura del visor = 100dvh - cabecera - --visor-chrome (pestañas, acciones y márgenes); ancho = alto x 3/2,
-     limitado al ancho de la columna y centrado. */
+  /* Live view height = 100dvh - header - --visor-chrome (tabs, actions and margins); width = height x 3/2,
+     limited to the column width and centered. */
   .view-card { --visor-h: calc(100vh - var(--topbar-h) - var(--visor-chrome)); }
   @supports (height: 100dvh) {
     .view-card { --visor-h: calc(100dvh - var(--topbar-h) - var(--visor-chrome)); }
@@ -1497,8 +1500,8 @@ dialog::backdrop {
   }
 }
 
-/* Controles de ajuste (slider / segmentado / chips): sustituyen visualmente a los <select>,
-   que siguen en el DOM como fuente de verdad. Los pinta remote.js (enhanceSelect). */
+/* Setting controls (slider / segmented / chips): they visually replace the <select> elements,
+   which stay in the DOM as the source of truth. remote.js paints them (enhanceSelect). */
 .field { position: relative; min-width: 0; }
 
 .visually-hidden {
@@ -1527,7 +1530,7 @@ dialog::backdrop {
   font-size: var(--fs-sm);
 }
 
-/* Segmentado: píldora con opciones de igual ancho */
+/* Segmented: pill with options of equal width */
 .ui-seg {
   display: flex;
   gap: 2px;
@@ -1558,7 +1561,7 @@ dialog::backdrop {
 .ui-seg-opt:focus-visible { position: relative; z-index: 1; }
 .ui-seg-opt:active:not(:disabled), .ui-chip:active:not(:disabled) { transform: none; }
 
-/* Tarjetas con un dibujo de lo que hace cada opción */
+/* Cards with a drawing of what each option does */
 .ui-cards {
   display: grid;
   grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
@@ -1599,7 +1602,7 @@ dialog::backdrop {
 .fine-color .field { margin-top: var(--space-3); }
 .ui-ctl .adv-hint { margin-top: var(--space-2); }
 
-/* Ajustes que la cámara bloquea ahora: por qué y cómo recuperarlos */
+/* Settings the camera is blocking now: why, and how to get them back */
 .lock-note {
   display: grid;
   gap: var(--space-2);
@@ -1611,9 +1614,9 @@ dialog::backdrop {
   font-size: var(--fs-sm);
 }
 .lock-note p { margin: 0; }
-.stepper-box.is-auto .stepper-label::after { content: "automática"; margin-inline-start: auto; font-weight: 400; }
+.stepper-box.is-auto .stepper-label::after { content: "auto"; margin-inline-start: auto; font-weight: 400; }
 
-/* Chips: todas las opciones a la vista, en las filas que hagan falta */
+/* Chips: every option in sight, in as many rows as needed */
 .ui-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ui-chip {
   flex: none;
@@ -1638,7 +1641,7 @@ dialog::backdrop {
   .ui-chip[aria-checked="false"]:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 }
 
-/* Slider: valor grande, pista con relleno, marcas bajo la pista y botones -/+ */
+/* Slider: large value, filled track, marks under the track and -/+ buttons */
 .ui-slider { --thumb: 26px; display: flex; flex-direction: column; gap: var(--space-1); }
 .ui-slider-val {
   align-self: center;
@@ -1728,7 +1731,7 @@ dialog::backdrop {
   .ui-chip { min-height: var(--tap); }
 }
 
-/* Táctil: zonas pulsables de al menos 44 px */
+/* Touch: tap areas of at least 44 px */
 @media (pointer: coarse) {
   button, .btn-primary, .btn-sec, .btn-danger, .btn-icon,
   select, input[type="number"], a.btn-sm {
@@ -1741,14 +1744,14 @@ dialog::backdrop {
   .lightbox-nav { min-height: 56px; }
 }
 
-/* Estrecho: la fila de acciones se parte en dos (disparador a ancho completo arriba, el resto debajo) */
+/* Narrow: the action row splits in two (full-width shutter on top, the rest below) */
 @media (max-width: 720px) {
   .action-row { grid-template-columns: minmax(0, 1fr) auto; }
   .act-center { grid-column: 1 / -1; order: -1; }
   .act-center .btn-shutter { flex: 1 1 auto; }
 }
 
-/* Móvil estrecho */
+/* Narrow phone */
 @media (max-width: 600px) {
   .btn-sm { min-width: var(--tap); min-height: var(--tap); }
   .card:not(.tabs-card) { padding: var(--space-3); }
@@ -1761,7 +1764,7 @@ dialog::backdrop {
   .lightbox-stage { height: min(66vh, 720px); }
 }
 
-/* Móvil apaisado: el visor cabe en la altura disponible */
+/* Phone in landscape: the live view fits the available height */
 @media (orientation: landscape) and (max-height: 520px) {
   .visor-wrap:not(.is-fs) {
     width: min(100%, calc((100dvh - 120px) * 1.5));
@@ -1778,3 +1781,5 @@ dialog::backdrop {
     animation-iteration-count: 1 !important;
   }
 }
+
+.lang-btn { font-size: 12px; font-weight: 700; }

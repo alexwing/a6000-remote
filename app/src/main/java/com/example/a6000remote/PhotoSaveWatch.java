@@ -4,12 +4,12 @@ import java.io.File;
 import java.util.HashSet;
 import java.util.Set;
 
-// El firmware da un disparo por bueno al capturarlo, pero la escritura va despues y puede atascarse:
-// se cuentan los archivos nuevos de la carpeta de fotos para saber si cada disparo ha llegado a la tarjeta.
-// De una rafaga o un horquillado (un solo aviso, varias fotos) solo se comprueba la primera.
+// The firmware reports a shot as good once captured, but writing comes later and can get stuck:
+// new files in the photo folder are counted to know whether each shot reached the card.
+// For a burst or bracket (one notice, several photos) only the first one is checked.
 class PhotoSaveWatch {
     interface Listener {
-        // Se llama una vez por tanda, cuando ya no queda nada por escribir o se da por perdido
+        // Called once per batch, when nothing is left to write or it is given up as lost
         void onSaveResult(int saved, int lost);
     }
 
@@ -34,7 +34,7 @@ class PhotoSaveWatch {
         this.listener = listener;
     }
 
-    // Antes de disparar: apunta lo que ya hay en la tarjeta, salvo que siga pendiente una tanda anterior
+    // Before shooting: notes what is already on the card, unless an earlier batch is still pending
     synchronized void beforeShot() {
         exposing = true;
         start();
@@ -104,7 +104,7 @@ class PhotoSaveWatch {
         if (saved + lost > 0) listener.onSaveResult(saved, lost);
     }
 
-    // Solo la carpeta en uso (la de numero mas alto): con miles de fotos, listarlas todas seria lento
+    // Only the folder in use (the highest number): with thousands of photos, listing them all would be slow
     private Set<String> listPhotos() {
         Set<String> out = new HashSet<String>();
         String[] folders = dcim.list();

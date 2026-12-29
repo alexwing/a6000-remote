@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Red Wi-Fi creada por la propia camara (Wi-Fi Direct como propietaria del grupo), para usar el mando sin router.
- * El movil la ve como una red WPA2 normal. Todo se llama desde el hilo principal; tick() avanza una vez por segundo.
+ * Wi-Fi network created by the camera itself (Wi-Fi Direct group owner), to use the remote without a router.
+ * Phones see it as a normal WPA2 network. Everything is called on the main thread; tick() advances once per second.
  */
 public class OwnNetwork {
     private static final String TAG = "A6000Remote";
@@ -58,7 +58,7 @@ public class OwnNetwork {
             Log.w(TAG, "Wi-Fi Direct: " + t);
         }
         if (direct == null) {
-            error = "Esta camara no ofrece Wi-Fi Direct";
+            error = Lang.screen("Esta camara no ofrece Wi-Fi Direct", "This camera has no Wi-Fi Direct");
             return;
         }
         receiver = new BroadcastReceiver() {
@@ -111,7 +111,7 @@ public class OwnNetwork {
         if (!active || direct == null || isReady() || error.length() > 0) return;
         try {
             if (System.currentTimeMillis() - startedAtMs > CREATE_TIMEOUT_MS) {
-                error = "La camara no ha creado la red";
+                error = Lang.screen("La camara no ha creado la red", "The camera did not create the network");
                 return;
             }
             int state = wifi.getWifiState();
@@ -125,7 +125,7 @@ public class OwnNetwork {
                     }
                 } else if (!groupAsked) {
                     groupAsked = true;
-                    // La ultima red guardada conserva nombre y clave: el movil la recuerda entre sesiones
+                    // The last saved network keeps its name and password: the phone remembers it between sessions
                     List configs = direct.getConfigurations();
                     int id = DirectManager.PERSISTENT_GO;
                     if (configs != null && !configs.isEmpty()) {
@@ -133,7 +133,7 @@ public class OwnNetwork {
                     }
                     boolean ok = direct.startGo(id);
                     Log.i(TAG, "startGo(" + id + ") = " + ok);
-                    if (!ok) error = "La camara ha rechazado crear la red";
+                    if (!ok) error = Lang.screen("La camara ha rechazado crear la red", "The camera refused to create the network");
                 }
             }
         } catch (Throwable t) {
@@ -151,9 +151,9 @@ public class OwnNetwork {
             password = clean(c.getPreSharedKey());
             ssid = clean(c.getSsid());
             error = "";
-            Log.i(TAG, "Red propia creada: " + ssid);
+            Log.i(TAG, "Own network created: " + ssid);
         } else if (DirectManager.GROUP_CREATE_FAILURE_ACTION.equals(action)) {
-            error = "La camara no ha podido crear la red";
+            error = Lang.screen("La camara no ha podido crear la red", "The camera could not create the network");
         } else if (DirectManager.GROUP_TERMINATE_ACTION.equals(action)) {
             if (isReady()) retry();
         } else if (DirectManager.STA_CONNECTED_ACTION.equals(action) && station != null) {
@@ -168,7 +168,7 @@ public class OwnNetwork {
         return s.length() > 1 && s.startsWith("\"") && s.endsWith("\"") ? s.substring(1, s.length() - 1) : s;
     }
 
-    /** Texto del QR que entienden las camaras de iOS y Android para unirse a una Wi-Fi. */
+    /** QR text understood by iOS and Android cameras to join a Wi-Fi network. */
     public static String wifiQr(String ssid, String password) {
         return "WIFI:T:WPA;S:" + escape(ssid) + ";P:" + escape(password) + ";;";
     }

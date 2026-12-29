@@ -27,7 +27,7 @@ public class RemoteServer extends NanoHTTPD {
     private volatile long lastPageAtMs = 0;
 
     public interface NetworkSwitch {
-        /** fallbackSec > 0: vuelve a la red anterior si nadie se conecta en ese tiempo. */
+        /** fallbackSec > 0: goes back to the previous network if nobody connects within that time. */
         void requestNetwork(boolean own, int fallbackSec);
     }
 
@@ -42,7 +42,7 @@ public class RemoteServer extends NanoHTTPD {
         return lastPageAtMs;
     }
 
-    // Peticiones de control en curso: el visor afloja mientras tanto, porque ambos compiten por la camara
+    // Control requests in progress: the live view slows down meanwhile, because both compete for the camera
     private final AtomicInteger controlRequests = new AtomicInteger();
 
     @Override
@@ -61,21 +61,22 @@ public class RemoteServer extends NanoHTTPD {
         String uri = session.getUri();
         if (uri == null) uri = "/";
         Map<String, String> parms = session.getParms();
+        if (uri.startsWith("/api/")) Lang.useCookie(session.getHeaders().get("cookie"));
 
         try {
             if (isStateRoute(uri)) {
-                // Proteccion contra peticiones cruzadas desde otras webs (no es autenticacion):
-                // exige POST y una cabecera propia, que un formulario o <img> ajeno no puede enviar.
+                // Protection against cross-site requests from other pages (this is not authentication):
+                // requires POST and a custom header, which a foreign form or <img> cannot send.
                 if (session.getMethod() != Method.POST) {
-                    Response r = jsonError(Response.Status.METHOD_NOT_ALLOWED, "Metodo no permitido: usa POST");
+                    Response r = jsonError(Response.Status.METHOD_NOT_ALLOWED, Lang.web("Metodo no permitido: usa POST", "Method not allowed: use POST"));
                     r.addHeader("Allow", "POST");
                     return r;
                 }
                 if (!"1".equals(session.getHeaders().get("x-a6000-remote"))) {
-                    return jsonError(Response.Status.FORBIDDEN, "Falta la cabecera X-A6000-Remote");
+                    return jsonError(Response.Status.FORBIDDEN, Lang.web("Falta la cabecera X-A6000-Remote", "Missing X-A6000-Remote header"));
                 }
-                // Los parametros viajan en la query string y la web no envia cuerpo: no se llama a parseBody
-                // (en esta camara falla siempre porque no hay directorio temporal).
+                // Parameters travel in the query string and the web page sends no body: parseBody is not called
+                // (it always fails on this camera because there is no temp folder).
             }
 
             if ("/".equals(uri) || "/index.html".equals(uri)) {
@@ -89,6 +90,9 @@ public class RemoteServer extends NanoHTTPD {
                 return serveAsset("web/remote.js", "application/javascript; charset=utf-8");
             }
 
+            if ("/i18n.js".equals(uri)) {
+                return serveAsset("web/i18n.js", "application/javascript; charset=utf-8");
+            }
             if ("/live".equals(uri)) {
                 return openLiveSocket(session);
             }
@@ -196,7 +200,7 @@ public class RemoteServer extends NanoHTTPD {
             if ("/api/network".equals(uri)) {
                 String mode = parms.get("mode");
                 if (!"own".equals(mode) && !"home".equals(mode)) {
-                    return jsonError(Response.Status.BAD_REQUEST, "mode debe ser own o home");
+                    return jsonError(Response.Status.BAD_REQUEST, Lang.web("mode debe ser own o home", "mode must be own or home"));
                 }
                 int fallback = Math.max(30, Math.min(600, parseInt(parms.get("fallback"), 180)));
                 networkSwitch.requestNetwork("own".equals(mode), fallback);
@@ -325,7 +329,7 @@ public class RemoteServer extends NanoHTTPD {
         try { return Long.parseLong(s); } catch (Exception e) { return def; }
     }
 
-    // El reloj del sistema redondea las esperas hacia arriba: 25 da unos 30 fotogramas por segundo
+    // The system clock rounds waits up: 25 gives about 30 frames per second
     private static final long FRAME_GAP_MS = 25L;
     private static final long BUSY_GAP_MS = 80L;
 
@@ -334,7 +338,7 @@ public class RemoteServer extends NanoHTTPD {
         long lastServedAt;
     }
 
-    // Espera al siguiente fotograma para ese visor; null si no llega a tiempo (disparando, app en segundo plano)
+    // Waits for the next frame for that viewer; null if it does not arrive in time (shooting, app in the background)
     private CameraController.LiveFrame nextFrame(Viewer v, long timeoutMs) throws InterruptedException {
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         synchronized (v) {
@@ -356,7 +360,7 @@ public class RemoteServer extends NanoHTTPD {
         }
     }
 
-    // NanoHTTPD trocea cada envio en varias escrituras: aqui sale todo de una vez
+    // NanoHTTPD splits each send into several writes: here everything goes out at once
     private static void writeFrame(OutputStream out, String head, byte[] jpeg, String tail) throws IOException {
         byte[] h = head.getBytes();
         byte[] t = tail.getBytes();
@@ -371,16 +375,16 @@ public class RemoteServer extends NanoHTTPD {
         Map<String, String> h = session.getHeaders();
         String key = h.get("sec-websocket-key");
         String origin = h.get("origin");
-        // Un WebSocket no tiene la proteccion de origen del navegador: sin esto, cualquier web podria ver el visor
+        // A WebSocket has no same-origin protection from the browser: without this, any page could watch the live view
         if (key == null || origin == null || !origin.equals("http://" + h.get("host"))) {
-            return jsonError(Response.Status.FORBIDDEN, "Conexion no permitida");
+            return jsonError(Response.Status.FORBIDDEN, Lang.web("Conexion no permitida", "Connection not allowed"));
         }
         byte[] sha = MessageDigest.getInstance("SHA-1").digest((key.trim() + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes());
         return new LiveSocket(((HTTPSession) session).getInputStream(), Base64.encodeToString(sha, Base64.NO_WRAP));
     }
 
-    // El visor de la web. Cada fotograma se confirma al pintarlo y nunca hay mas de dos sin confirmar:
-    // si la red o el dispositivo van justos se envian menos, en vez de acumularse y verse cada vez con mas retraso
+    // The web page's live view. Each frame is acknowledged when painted and there are never more than two pending:
+    // if the network or the device is slow, fewer are sent instead of piling up and showing later and later
     private class LiveSocket extends Response {
         private static final int MAX_IN_FLIGHT = 2;
         private final InputStream in;
@@ -421,13 +425,13 @@ public class RemoteServer extends NanoHTTPD {
                     out.write(message(f));
                 }
             } catch (Exception ignored) {
-                // El visor se ha ido
+                // The viewer has gone
             } finally {
                 try { out.close(); } catch (Exception ignored) {}
             }
         }
 
-        // Mensaje binario: 8 bytes con la marca de tiempo y el JPEG
+        // Binary message: 8 bytes with the timestamp, then the JPEG
         private byte[] message(CameraController.LiveFrame f) {
             int len = f.jpeg.length + 8;
             int head = len < 65536 ? 4 : 10;
@@ -440,8 +444,8 @@ public class RemoteServer extends NanoHTTPD {
             return m;
         }
 
-        // Cualquier mensaje corto del visor confirma un fotograma. El socket vence a los 5 s sin noticias:
-        // la web manda ademas un latido vacio cada 2 s
+        // Any short message from the viewer acknowledges a frame. The socket times out after 5 s of silence:
+        // the web page also sends an empty heartbeat every 2 s
         private void readAcks() {
             try {
                 while (true) {
@@ -466,7 +470,7 @@ public class RemoteServer extends NanoHTTPD {
         }
     }
 
-    // Flujo continuo, para otros programas que abran /stream.mjpg
+    // Continuous stream, for other programs that open /stream.mjpg
     private class MjpegResponse extends Response {
         MjpegResponse() {
             super("");
@@ -488,7 +492,7 @@ public class RemoteServer extends NanoHTTPD {
                             + "\r\nContent-Length: " + f.jpeg.length + "\r\n\r\n", f.jpeg, "\r\n");
                 }
             } catch (Exception ignored) {
-                // El cliente se ha ido
+                // The client has gone
             } finally {
                 try { out.close(); } catch (Exception ignored) {}
             }

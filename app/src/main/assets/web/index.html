@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,11 +12,11 @@
       }
     } catch (e) {}
   </script>
-  <title>ILCE-6000 · Control Remoto</title>
+  <title>ILCE-6000 · Remote Control</title>
   <link rel="stylesheet" href="/remote.css">
 </head>
 <body>
-  <!-- Sprite de iconos (trazo uniforme, estilo Lucide/Feather). Uso: <svg class="icon"><use href="#i-..."/></svg> -->
+  <!-- Icon sprite (uniform stroke, Lucide/Feather style). Usage: <svg class="icon"><use href="#i-..."/></svg> -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true" focusable="false">
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
     <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></symbol>
@@ -66,7 +66,7 @@
     <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></symbol>
-    <!-- Iconos de los chips de ajuste (balance de blancos, estilos, escenas) -->
+    <!-- Icons for the setting chips (white balance, styles, scenes) -->
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol>
     <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></symbol>
     <symbol id="i-tube" viewBox="0 0 24 24"><rect x="2" y="8.5" width="20" height="7" rx="3.5"/><path d="M7 8.5v7M17 8.5v7"/></symbol>
@@ -82,20 +82,21 @@
     <div class="topbar-izq">
       <div class="marca">
         <span class="marca-logo" aria-hidden="true"><svg class="icon"><use href="#i-camera"/></svg></span>
-        <span class="marca-titulo">ILCE-6000 <span class="marca-sub">Control Remoto</span></span>
+        <span class="marca-titulo">ILCE-6000 <span class="marca-sub">Remote Control</span></span>
       </div>
     </div>
     <div class="topbar-der">
       <div id="connPill" class="estado-pill">
         <svg class="icon icon-on" aria-hidden="true"><use href="#i-wifi"/></svg>
         <svg class="icon icon-off" aria-hidden="true"><use href="#i-wifi-off"/></svg>
-        <span id="connText" class="mono">Conectando...</span>
+        <span id="connText" class="mono">Connecting...</span>
       </div>
-      <div class="meta-pill" id="batPill" title="Batería">
+      <div class="meta-pill" id="batPill" title="Battery">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-battery"/><rect id="batFill" class="bat-fill" x="4" y="9.5" width="0" height="5" rx="0.8"/></svg>
         <span id="batText" class="mono">--%</span>
       </div>
-      <button type="button" id="themeBtn" class="btn-icon" aria-label="Cambiar tema claro/oscuro" title="Cambiar tema">
+      <button type="button" id="langBtn" class="btn-icon lang-btn"></button>
+      <button type="button" id="themeBtn" class="btn-icon" aria-label="Switch light/dark theme" title="Switch theme">
         <svg class="icon theme-label-dark" aria-hidden="true"><use href="#i-sun"/></svg>
         <svg class="icon theme-label-light" aria-hidden="true"><use href="#i-moon"/></svg>
       </button>
@@ -104,43 +105,43 @@
 
   <main class="shell">
     <div class="grid-main">
-      <!-- Columna izquierda: panel unico con pestañas de icono (visor en vivo, galeria) y las herramientas de la pestaña activa en la misma fila -->
+      <!-- Left column: single panel with icon tabs (live view, gallery) and the active tab's tools on the same row -->
       <div class="col-primary">
-        <section class="card tabs-card view-card" id="viewTabs" aria-label="Visor y galería">
+        <section class="card tabs-card view-card" id="viewTabs" aria-label="Viewer and gallery">
           <div class="viewbar">
-            <div class="tabbar" role="tablist" aria-label="Vista" aria-orientation="horizontal">
-              <button type="button" role="tab" class="tab" id="tab-live" data-tab="live" aria-controls="panel-live" aria-selected="true" tabindex="0" aria-label="Visor en vivo" title="Visor en vivo"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
-              <button type="button" role="tab" class="tab" id="tab-gallery" data-tab="gallery" aria-controls="panel-gallery" aria-selected="false" tabindex="-1" aria-label="Galería de capturas (SD)" title="Galería de capturas (SD)"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></button>
+            <div class="tabbar" role="tablist" aria-label="View" aria-orientation="horizontal">
+              <button type="button" role="tab" class="tab" id="tab-live" data-tab="live" aria-controls="panel-live" aria-selected="true" tabindex="0" aria-label="Live view" title="Live view"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              <button type="button" role="tab" class="tab" id="tab-gallery" data-tab="gallery" aria-controls="panel-gallery" aria-selected="false" tabindex="-1" aria-label="Photo gallery (SD)" title="Photo gallery (SD)"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></button>
             </div>
             <div class="viewtools" data-tab-for="live">
               <span id="fpsBadge" class="badge"><svg class="icon" aria-hidden="true"><use href="#i-radio"/></svg><span class="badge-text hide-sm">-- fps</span></span>
-              <button type="button" id="histBtn" class="btn-sec btn-sm btn-ico" aria-pressed="false" title="Histograma" hidden><svg class="icon" aria-hidden="true"><use href="#i-bar-chart"/></svg><span class="btn-label visually-hidden">Histograma</span></button>
-              <button type="button" id="magBtn" class="btn-sec btn-sm btn-ico" aria-pressed="false" title="Lupa 200% (solo en enfoque manual)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg><span class="btn-label visually-hidden">Lupa</span></button>
-              <button type="button" id="liveToggleBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Pausar visor"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label visually-hidden">Pausar visor</span></button>
-              <button type="button" id="fullscreenBtn" class="btn-sec btn-sm btn-ico" title="Pantalla completa"><svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg><span class="btn-label visually-hidden">Pantalla completa</span></button>
+              <button type="button" id="histBtn" class="btn-sec btn-sm btn-ico" aria-pressed="false" title="Histogram" hidden><svg class="icon" aria-hidden="true"><use href="#i-bar-chart"/></svg><span class="btn-label visually-hidden">Histogram</span></button>
+              <button type="button" id="magBtn" class="btn-sec btn-sm btn-ico" aria-pressed="false" title="200% magnifier (manual focus only)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg><span class="btn-label visually-hidden">Magnifier</span></button>
+              <button type="button" id="liveToggleBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Pause live view"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label visually-hidden">Pause live view</span></button>
+              <button type="button" id="fullscreenBtn" class="btn-sec btn-sm btn-ico" title="Full screen"><svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg><span class="btn-label visually-hidden">Full screen</span></button>
             </div>
             <div class="viewtools" data-tab-for="gallery" hidden>
-              <span class="card-sub gallery-summary" id="gallerySummary">Cargando capturas...</span>
-              <button type="button" id="sortPhotosBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Más recientes"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up-down"/></svg><span class="btn-label visually-hidden">Más recientes</span></button>
-              <button type="button" id="selectModeBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Seleccionar"><svg class="icon" aria-hidden="true"><use href="#i-check-square"/></svg><span class="btn-label visually-hidden">Seleccionar</span></button>
-              <button type="button" id="refreshPhotosBtn" class="btn-sec btn-sm btn-ico" title="Actualizar"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn-label visually-hidden">Actualizar</span></button>
+              <span class="card-sub gallery-summary" id="gallerySummary">Loading photos...</span>
+              <button type="button" id="sortPhotosBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Newest first"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up-down"/></svg><span class="btn-label visually-hidden">Newest first</span></button>
+              <button type="button" id="selectModeBtn" class="btn-sec btn-sm btn-ico" data-tip="label" title="Select"><svg class="icon" aria-hidden="true"><use href="#i-check-square"/></svg><span class="btn-label visually-hidden">Select</span></button>
+              <button type="button" id="refreshPhotosBtn" class="btn-sec btn-sm btn-ico" title="Refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn-label visually-hidden">Refresh</span></button>
             </div>
           </div>
 
           <div class="viewpanels">
-            <!-- 1. Visor en vivo -->
+            <!-- 1. Live view -->
             <div role="tabpanel" class="tabpanel live-panel" id="panel-live" aria-labelledby="tab-live">
               <div class="visor-wrap">
-                <img id="previewImg" alt="Vista previa en vivo de la Sony ILCE-6000" class="visor-img" hidden>
+                <img id="previewImg" alt="Live preview from the Sony ILCE-6000" class="visor-img" hidden>
                 <div id="previewEmpty" class="visor-empty">
                   <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
-                  <p id="previewMsg">Esperando señal de Live View...</p>
+                  <p id="previewMsg">Waiting for live view...</p>
                 </div>
-                <p class="visor-lens" id="lensText">Objetivo: --</p>
+                <p class="visor-lens" id="lensText">Lens: --</p>
                 <canvas id="histCanvas" class="hist-canvas" width="128" height="56" hidden></canvas>
                 <div id="afBox" class="af-box" hidden></div>
                 <div id="stackMarks"></div>
-                <p id="actionFeedback" class="feedback" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span id="feedbackText">Listo</span></p>
+                <p id="actionFeedback" class="feedback" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span id="feedbackText">Ready</span></p>
                 <div class="visor-hud" id="hudOverlay">
                   <span class="hud-item"><svg class="icon" aria-hidden="true"><use href="#i-aperture"/></svg><span id="hudAp" class="mono">f/--</span></span>
                   <span class="hud-item"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span id="hudSs" class="mono">--</span></span>
@@ -148,12 +149,12 @@
                   <span class="hud-item"><svg class="icon" aria-hidden="true"><use href="#i-exposure"/></svg><span id="hudEv" class="mono">EV --</span></span>
                 </div>
                 <div class="fs-ui" id="fsUi">
-                  <button type="button" id="fsExitBtn" class="fs-btn fs-exit" aria-label="Salir de pantalla completa"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                  <button type="button" id="fsExitBtn" class="fs-btn fs-exit" aria-label="Exit full screen"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
                   <div class="fs-side">
-                    <button type="button" id="fsZoomTeleBtn" class="fs-btn" aria-label="Zoom más"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-                    <button type="button" id="fsAfBtn" class="fs-btn fs-af" aria-label="Enfocar"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg></button>
-                    <button type="button" id="fsShootBtn" class="fs-shutter" aria-label="Hacer foto"></button>
-                    <button type="button" id="fsZoomWideBtn" class="fs-btn" aria-label="Zoom menos"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                    <button type="button" id="fsZoomTeleBtn" class="fs-btn" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                    <button type="button" id="fsAfBtn" class="fs-btn fs-af" aria-label="Focus now"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg></button>
+                    <button type="button" id="fsShootBtn" class="fs-shutter" aria-label="Take photo"></button>
+                    <button type="button" id="fsZoomWideBtn" class="fs-btn" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
                   </div>
                   <div class="fs-flash" id="fsFlash"></div>
                 </div>
@@ -161,30 +162,30 @@
 
               <div class="action-row">
                 <div class="act-group act-left">
-                  <button type="button" id="afBtn" class="btn-sec btn-ico" title="Enfocar (AF)"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg><span class="btn-label visually-hidden">Enfocar (AF)</span></button>
-                  <button type="button" id="afRestoreBtn" class="btn-sec btn-ico" disabled title="Vuelve al área de enfoque que había antes del toque"><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span class="btn-label visually-hidden">AF centro/normal</span></button>
-                  <span id="afResult" class="badge" title="Resultado real del último AF"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg><span class="badge-text hide-sm">AF: --</span></span>
+                  <button type="button" id="afBtn" class="btn-sec btn-ico" title="Focus (AF)"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg><span class="btn-label visually-hidden">Focus (AF)</span></button>
+                  <button type="button" id="afRestoreBtn" class="btn-sec btn-ico" disabled title="Go back to the focus area used before the tap"><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span class="btn-label visually-hidden">Normal AF area</span></button>
+                  <span id="afResult" class="badge" title="Actual result of the last AF"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg><span class="badge-text hide-sm">AF: --</span></span>
                 </div>
                 <div class="act-group act-center">
-                  <button type="button" id="shootAfBtn" class="btn-shutter" title="AF + Disparar" aria-label="AF y disparar">
+                  <button type="button" id="shootAfBtn" class="btn-shutter" title="AF + shoot" aria-label="AF and shoot">
                     <svg class="icon" aria-hidden="true"><use href="#i-aperture"/></svg>
-                    <span class="btn-label">Disparar</span>
+                    <span class="btn-label">Shoot</span>
                   </button>
-                  <button type="button" id="shootBtn" class="btn-sec btn-ico" title="Disparo directo (sin AF previo)"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label visually-hidden">Disparo directo</span></button>
+                  <button type="button" id="shootBtn" class="btn-sec btn-ico" title="Shoot directly (no AF first)"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label visually-hidden">Shoot directly</span></button>
                 </div>
-                <div class="zoom-group act-right" role="group" aria-label="Zoom motorizado SELP1650">
-                  <button type="button" id="zoomWideBtn" class="btn-sec btn-zoom" aria-label="Zoom menos (gran angular)" title="Mantén pulsado o haz clic para abrir ángulo"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-                  <select id="zoomSpeedSelect" class="zoom-speed" aria-label="Velocidad de zoom" title="Velocidad del zoom motorizado">
-                    <option value="25">Lento</option>
+                <div class="zoom-group act-right" role="group" aria-label="SELP1650 power zoom">
+                  <button type="button" id="zoomWideBtn" class="btn-sec btn-zoom" aria-label="Zoom out (wide)" title="Hold or click to zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                  <select id="zoomSpeedSelect" class="zoom-speed" aria-label="Zoom speed" title="Power zoom speed">
+                    <option value="25">Slow</option>
                     <option value="50" selected>Normal</option>
-                    <option value="90">Rápido</option>
+                    <option value="90">Fast</option>
                   </select>
-                  <button type="button" id="zoomTeleBtn" class="btn-sec btn-zoom" aria-label="Zoom más (teleobjetivo)" title="Mantén pulsado o haz clic para acercar zoom"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                  <button type="button" id="zoomTeleBtn" class="btn-sec btn-zoom" aria-label="Zoom in (tele)" title="Hold or click to zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
                 </div>
               </div>
             </div>
 
-            <!-- 2. Galería de capturas -->
+            <!-- 2. Photo gallery -->
             <div role="tabpanel" class="tabpanel gallery-panel" id="panel-gallery" aria-labelledby="tab-gallery" hidden>
               <div class="gallery-scroll">
                 <div id="photosGrid" class="photos-grid" aria-busy="true">
@@ -198,19 +199,19 @@
 
                 <div id="galleryPager" class="gallery-pager" hidden>
                   <span id="galleryPageInfo" class="soft"></span>
-                  <button type="button" id="loadMoreBtn" class="btn-sec btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg><span class="btn-label">Cargar más</span></button>
+                  <button type="button" id="loadMoreBtn" class="btn-sec btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg><span class="btn-label">Load more</span></button>
                 </div>
-                <p id="galleryStale" class="soft gallery-stale" hidden><span id="galleryStaleCount" class="mono">0</span> entradas sin archivo ocultas. Se quitan en la cámara: MENU → Recuperar BD imág.</p>
+                <p id="galleryStale" class="soft gallery-stale" hidden><span id="galleryStaleCount" class="mono">0</span> entries without a file are hidden. Remove them on the camera: MENU → Recover Image DB.</p>
               </div>
 
               <div id="galleryBulkBar" class="bulk-bar" hidden>
-                <span id="bulkCountText" class="mono">0 seleccionadas</span>
+                <span id="bulkCountText" class="mono">0 selected</span>
                 <div class="head-actions">
-                  <button type="button" id="selectAllBtn" class="btn-sec btn-sm">Todas</button>
-                  <button type="button" id="clearSelBtn" class="btn-sec btn-sm">Ninguna</button>
-                  <button type="button" id="bulkDownloadBtn" class="btn-sec btn-sm" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="btn-label">Descargar</span></button>
+                  <button type="button" id="selectAllBtn" class="btn-sec btn-sm">All</button>
+                  <button type="button" id="clearSelBtn" class="btn-sec btn-sm">None</button>
+                  <button type="button" id="bulkDownloadBtn" class="btn-sec btn-sm" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="btn-label">Download</span></button>
                   <span class="head-sep" aria-hidden="true"></span>
-                  <button type="button" id="bulkDeleteBtn" class="btn-danger btn-sm" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label">Eliminar</span></button>
+                  <button type="button" id="bulkDeleteBtn" class="btn-danger btn-sm" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label">Delete</span></button>
                 </div>
               </div>
             </div>
@@ -218,26 +219,26 @@
         </section>
       </div>
 
-      <!-- Columna derecha: panel unico con pestañas de icono (ajustes, intervalometro, dispositivo) -->
+      <!-- Right column: single panel with icon tabs (settings, interval timer, device) -->
       <aside class="col-side">
-        <section class="card tabs-card" id="settingsTabs" aria-label="Ajustes de la cámara">
-          <div class="tabbar" role="tablist" aria-label="Secciones de ajustes" aria-orientation="horizontal">
-            <button type="button" role="tab" class="tab" id="tab-exposure" data-tab="exposure" aria-controls="panel-exposure" aria-selected="true" tabindex="0" aria-label="Exposición" title="Exposición"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+        <section class="card tabs-card" id="settingsTabs" aria-label="Camera settings">
+          <div class="tabbar" role="tablist" aria-label="Settings sections" aria-orientation="horizontal">
+            <button type="button" role="tab" class="tab" id="tab-exposure" data-tab="exposure" aria-controls="panel-exposure" aria-selected="true" tabindex="0" aria-label="Exposure" title="Exposure"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></button>
             <button type="button" role="tab" class="tab" id="tab-color" data-tab="color" aria-controls="panel-color" aria-selected="false" tabindex="-1" aria-label="Color" title="Color"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg></button>
-            <button type="button" role="tab" class="tab" id="tab-focus" data-tab="focus" aria-controls="panel-focus" aria-selected="false" tabindex="-1" aria-label="Enfoque" title="Enfoque"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg></button>
-            <button type="button" role="tab" class="tab" id="tab-shoot" data-tab="shoot" aria-controls="panel-shoot" aria-selected="false" tabindex="-1" aria-label="Disparo" title="Disparo"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></button>
-            <button type="button" role="tab" class="tab" id="tab-file" data-tab="file" aria-controls="panel-file" aria-selected="false" tabindex="-1" aria-label="Archivo" title="Archivo"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></button>
-            <button type="button" role="tab" class="tab" id="tab-timelapse" data-tab="timelapse" aria-controls="panel-timelapse" aria-selected="false" tabindex="-1" aria-label="Series: intervalómetro y apilado" title="Series"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span id="tabTlDot" class="tab-dot" aria-hidden="true" hidden></span></button>
-            <button type="button" role="tab" class="tab" id="tab-device" data-tab="device" aria-controls="panel-device" aria-selected="false" tabindex="-1" aria-label="Dispositivo" title="Dispositivo"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></button>
+            <button type="button" role="tab" class="tab" id="tab-focus" data-tab="focus" aria-controls="panel-focus" aria-selected="false" tabindex="-1" aria-label="Focus" title="Focus"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg></button>
+            <button type="button" role="tab" class="tab" id="tab-shoot" data-tab="shoot" aria-controls="panel-shoot" aria-selected="false" tabindex="-1" aria-label="Shooting" title="Shooting"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></button>
+            <button type="button" role="tab" class="tab" id="tab-file" data-tab="file" aria-controls="panel-file" aria-selected="false" tabindex="-1" aria-label="File" title="File"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></button>
+            <button type="button" role="tab" class="tab" id="tab-timelapse" data-tab="timelapse" aria-controls="panel-timelapse" aria-selected="false" tabindex="-1" aria-label="Series: interval timer and focus stacking" title="Series"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span id="tabTlDot" class="tab-dot" aria-hidden="true" hidden></span></button>
+            <button type="button" role="tab" class="tab" id="tab-device" data-tab="device" aria-controls="panel-device" aria-selected="false" tabindex="-1" aria-label="Device" title="Device"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></button>
           </div>
-          <h2 id="tabTitle" class="tabs-title">Exposición</h2>
+          <h2 id="tabTitle" class="tabs-title">Exposure</h2>
 
           <div class="tabpanels">
-            <!-- 1. Exposición -->
+            <!-- 1. Exposure -->
             <div role="tabpanel" class="tabpanel" id="panel-exposure" aria-labelledby="tab-exposure">
                             <div class="form-stack">
                 <div class="field">
-                  <label for="sceneModeSelect">Modo de exposición</label>
+                  <label for="sceneModeSelect">Exposure mode</label>
                   <select id="sceneModeSelect" class="adv-select" data-ui="chips" data-lead="program-auto,aperture-priority,shutter-speed,manual-exposure,auto" data-setting="sceneMode" data-exp="sceneMode"></select>
                 </div>
 
@@ -245,47 +246,47 @@
 
                 <div class="stepper-grid">
                   <div class="stepper-box">
-                    <span class="stepper-label"><svg class="icon" aria-hidden="true"><use href="#i-aperture"/></svg>Apertura</span>
+                    <span class="stepper-label"><svg class="icon" aria-hidden="true"><use href="#i-aperture"/></svg>Aperture</span>
                     <div class="stepper-row">
-                      <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=-1" aria-label="Abrir diafragma"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                      <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=-1" aria-label="Open aperture"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
                       <strong id="valAp" class="mono stepper-val">f/--</strong>
-                      <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=1" aria-label="Cerrar diafragma"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                      <button type="button" class="btn-sec btn-step" data-api="/api/aperture?delta=1" aria-label="Close aperture"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
                     </div>
                   </div>
 
                   <div class="stepper-box">
-                    <span class="stepper-label"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Velocidad</span>
+                    <span class="stepper-label"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Shutter speed</span>
                     <div class="stepper-row">
-                      <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=-1" aria-label="Velocidad más lenta"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                      <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=-1" aria-label="Slower shutter speed"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
                       <strong id="valSs" class="mono stepper-val">--</strong>
-                      <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=1" aria-label="Velocidad más rápida"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                      <button type="button" class="btn-sec btn-step" data-api="/api/shutter?delta=1" aria-label="Faster shutter speed"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
                     </div>
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="evRange"><svg class="icon" aria-hidden="true"><use href="#i-exposure"/></svg>Compensación EV</label>
+                  <label for="evRange"><svg class="icon" aria-hidden="true"><use href="#i-exposure"/></svg>Exposure compensation</label>
                   <div class="ui-slider">
                     <span id="evVal" class="ui-slider-val ev-val">0</span>
                     <div class="ui-slider-row">
-                      <button type="button" id="evMinus" class="btn-sec ui-step" aria-label="Reducir compensación EV" title="Menos"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                      <button type="button" id="evMinus" class="btn-sec ui-step" aria-label="Lower exposure compensation" title="Less"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
                       <div class="ui-slider-main">
                         <input type="range" id="evRange" min="-6" max="6" step="1" value="0">
                         <div id="evTicks" class="ui-ticks" aria-hidden="true"></div>
                         <div id="evTickLabels" class="ui-tick-labels" aria-hidden="true"></div>
                       </div>
-                      <button type="button" id="evPlus" class="btn-sec ui-step" aria-label="Aumentar compensación EV" title="Más"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                      <button type="button" id="evPlus" class="btn-sec ui-step" aria-label="Raise exposure compensation" title="More"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
                     </div>
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="isoSelect"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg>Sensibilidad ISO</label>
+                  <label for="isoSelect"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg>ISO sensitivity</label>
                   <select id="isoSelect" data-setting="iso" data-ui="slider" data-sort="num"></select>
                 </div>
 
                 <div class="field">
-                  <label for="meteringSelect">Medición</label>
+                  <label for="meteringSelect">Metering</label>
                   <select id="meteringSelect" class="adv-select" data-ui="cards" data-setting="meteringMode" data-exp="meteringMode"></select>
                 </div>
               </div>
@@ -295,108 +296,108 @@
             <div role="tabpanel" class="tabpanel" id="panel-color" aria-labelledby="tab-color" hidden>
               <div class="form-stack">
                 <div class="field">
-                  <label for="recipeSelect"><svg class="icon" aria-hidden="true"><use href="#i-wand"/></svg>Recetas</label>
+                  <label for="recipeSelect"><svg class="icon" aria-hidden="true"><use href="#i-wand"/></svg>Recipes</label>
                   <select id="recipeSelect" data-key="recipe" data-ui="cards"></select>
                 </div>
                 <details id="fineColor" class="fine-color">
-                  <summary>Ajuste fino</summary>
+                  <summary>Fine tuning</summary>
                   <div class="field">
-                    <label for="fineAmber">Azul – ámbar</label>
+                    <label for="fineAmber">Blue – amber</label>
                     <select id="fineAmber" data-setting="wbAmber" data-ui="slider"></select>
                   </div>
                   <div class="field">
-                    <label for="fineMagenta">Verde – magenta</label>
+                    <label for="fineMagenta">Green – magenta</label>
                     <select id="fineMagenta" data-setting="wbMagenta" data-ui="slider"></select>
                   </div>
                   <div class="field">
-                    <label for="fineSaturation">Saturación</label>
+                    <label for="fineSaturation">Saturation</label>
                     <select id="fineSaturation" data-setting="saturation" data-ui="slider"></select>
                   </div>
                   <div class="field">
-                    <label for="fineContrast">Contraste</label>
+                    <label for="fineContrast">Contrast</label>
                     <select id="fineContrast" data-setting="contrast" data-ui="slider"></select>
                   </div>
                   <div class="field">
-                    <label for="fineSharpness">Nitidez</label>
+                    <label for="fineSharpness">Sharpness</label>
                     <select id="fineSharpness" data-setting="sharpness" data-ui="slider"></select>
                   </div>
                 </details>
                 <div class="field">
-                  <label for="wbSelect"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg>Balance de blancos</label>
+                  <label for="wbSelect"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg>White balance</label>
                   <select id="wbSelect" data-setting="wb" data-ui="chips"></select>
                 </div>
                 <div class="field">
-                  <label for="wbTempSelect">Temperatura de color</label>
+                  <label for="wbTempSelect">Color temperature</label>
                   <select id="wbTempSelect" data-setting="wbTemp" data-ui="slider"></select>
                 </div>
                 <div class="field">
-                  <label for="colorSelect"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Estilo creativo</label>
+                  <label for="colorSelect"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Creative style</label>
                   <select id="colorSelect" data-setting="colorMode" data-ui="chips"></select>
                 </div>
                 <div class="field">
-                  <label for="effectSelect">Efecto de imagen</label>
+                  <label for="effectSelect">Picture effect</label>
                   <select id="effectSelect" class="adv-select" data-ui="chips" data-setting="pictureEffect" data-exp="pictureEffect"></select>
                 </div>
                 <div class="field">
-                  <label for="droSelect">Optimizador de rango dinámico (DRO)</label>
+                  <label for="droSelect">Dynamic range optimizer (DRO)</label>
                   <select id="droSelect" class="adv-select" data-ui="segmented" data-setting="dro" data-exp="dro"></select>
                 </div>
                 <div class="field">
-                  <label for="droLevelSelect">Nivel de DRO</label>
+                  <label for="droLevelSelect">DRO level</label>
                   <select id="droLevelSelect" data-setting="droLevel" data-ui="slider"></select>
                 </div>
                 <div class="field">
-                  <label for="hdrSelect">HDR automático</label>
+                  <label for="hdrSelect">Auto HDR</label>
                   <select id="hdrSelect" class="adv-select" data-ui="segmented" data-setting="hdr" data-exp="hdr"></select>
                 </div>
                 <div id="colorNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
-            <!-- 3. Enfoque -->
+            <!-- 3. Focus -->
             <div role="tabpanel" class="tabpanel" id="panel-focus" aria-labelledby="tab-focus" hidden>
               <div class="form-stack">
                 <div class="field">
-                  <label for="focusSelect"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg>Modo de enfoque</label>
+                  <label for="focusSelect"><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg>Focus mode</label>
                   <select id="focusSelect" data-setting="focusMode" data-ui="segmented"></select>
                 </div>
                 <div class="field">
-                  <label for="afModeSelect">Modo AF</label>
+                  <label for="afModeSelect">AF mode</label>
                   <select id="afModeSelect" class="adv-select" data-ui="segmented" data-setting="afMode" data-exp="afMode"></select>
                 </div>
                 <div class="field">
-                  <label for="areaSelect">Área de enfoque</label>
+                  <label for="areaSelect">Focus area</label>
                   <select id="areaSelect" class="adv-select" data-ui="cards" data-setting="focusAreaMode" data-exp="focusArea"></select>
                 </div>
                 <div id="focusNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
-            <!-- 4. Disparo -->
+            <!-- 4. Shooting -->
             <div role="tabpanel" class="tabpanel" id="panel-shoot" aria-labelledby="tab-shoot" hidden>
               <div class="form-stack">
                 <div class="field">
-                  <label for="driveSelect"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Tipo de disparo</label>
+                  <label for="driveSelect"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Drive mode</label>
                   <select id="driveSelect" data-setting="driveMode" data-ui="cards"></select>
                 </div>
                 <div class="field">
-                  <label for="selfTimerSelect"><svg class="icon" aria-hidden="true"><use href="#i-hourglass"/></svg>Autodisparador</label>
+                  <label for="selfTimerSelect"><svg class="icon" aria-hidden="true"><use href="#i-hourglass"/></svg>Self-timer</label>
                   <select id="selfTimerSelect" data-setting="selfTimer" data-ui="segmented" data-sort="num"></select>
                 </div>
                 <div class="field" data-drive="burst" hidden>
-                  <label for="burstSelect">Velocidad de ráfaga</label>
+                  <label for="burstSelect">Burst speed</label>
                   <select id="burstSelect" class="adv-select" data-ui="segmented" data-setting="burstSpeed" data-exp="burstSpeed"></select>
                 </div>
                 <div class="field" data-drive="bracket" hidden>
-                  <label for="bracketModeSelect">Tipo de bracketing</label>
+                  <label for="bracketModeSelect">Bracketing type</label>
                   <select id="bracketModeSelect" class="adv-select" data-ui="segmented" data-setting="bracketMode" data-exp="bracketMode"></select>
                 </div>
                 <div class="field" data-drive="bracket" hidden>
-                  <label for="bracketCountSelect">Nº de fotos del bracket</label>
+                  <label for="bracketCountSelect">Bracket shots</label>
                   <select id="bracketCountSelect" class="adv-select" data-ui="segmented" data-setting="bracketCount" data-exp="bracketCount"></select>
                 </div>
                 <div class="field" data-drive="bracket" data-bracket-mode="exposure" hidden>
-                  <label for="bracketStepSelect">Paso del bracket de exposición</label>
+                  <label for="bracketStepSelect">Exposure bracket step</label>
                   <select id="bracketStepSelect" class="adv-select" data-ui="slider" data-sort="num" data-setting="bracketStep" data-exp="bracketStep"></select>
                 </div>
                 <div class="field">
@@ -407,83 +408,83 @@
               </div>
             </div>
 
-            <!-- 5. Archivo -->
+            <!-- 5. File -->
             <div role="tabpanel" class="tabpanel" id="panel-file" aria-labelledby="tab-file" hidden>
               <div class="form-stack">
                 <div class="field">
-                  <label for="storageSelect">Formato de archivo</label>
+                  <label for="storageSelect">File format</label>
                   <select id="storageSelect" class="adv-select" data-ui="segmented" data-setting="storageFormat" data-exp="storageFormat"></select>
                 </div>
                 <div class="field">
-                  <label for="aspectSelect">Relación de aspecto</label>
+                  <label for="aspectSelect">Aspect ratio</label>
                   <select id="aspectSelect" class="adv-select" data-ui="cards" data-setting="aspectRatio" data-exp="aspectRatio"></select>
                 </div>
                 <div class="field">
-                  <label for="sizeSelect">Tamaño de imagen</label>
+                  <label for="sizeSelect">Image size</label>
                   <select id="sizeSelect" class="adv-select" data-ui="cards" data-setting="imageSize" data-exp="imageSize"></select>
                 </div>
                 <div id="fileNote" class="lock-note" hidden><p></p><button type="button" class="btn-sec"></button></div>
               </div>
             </div>
 
-            <!-- 6. Intervalómetro -->
+            <!-- 6. Interval timer -->
             <div role="tabpanel" class="tabpanel" id="panel-timelapse" aria-labelledby="tab-timelapse" hidden>
               <div class="card-head">
-                <h3 class="series-title">Intervalómetro</h3>
-                <span id="tlStateBadge" class="badge"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span class="badge-text">Inactivo</span></span>
+                <h3 class="series-title">Interval timer</h3>
+                <span id="tlStateBadge" class="badge"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span class="badge-text">Idle</span></span>
               </div>
 
               <div class="tl-fields">
                 <div class="field">
-                  <label for="tlInterval">Intervalo (seg)</label>
+                  <label for="tlInterval">Interval (s)</label>
                   <input type="number" id="tlInterval" min="2" max="3600" value="5">
                 </div>
                 <div class="field">
-                  <label for="tlCount">Nº fotos (0 = ∞)</label>
+                  <label for="tlCount">Photos (0 = ∞)</label>
                   <input type="number" id="tlCount" min="0" max="9999" value="10">
                 </div>
               </div>
 
               <div class="tl-progress-wrap">
                 <div class="field-row">
-                  <span class="soft">Progreso</span>
+                  <span class="soft">Progress</span>
                   <span id="tlProgressText" class="mono">0 / 0</span>
                 </div>
                 <progress id="tlProgress" max="100" value="0">0%</progress>
               </div>
 
               <div class="tl-actions">
-                <button type="button" id="tlStartBtn" class="btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Iniciar serie</span></button>
-                <button type="button" id="tlStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Detener</span></button>
+                <button type="button" id="tlStartBtn" class="btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Start series</span></button>
+                <button type="button" id="tlStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Stop</span></button>
               </div>
 
               <section class="stack-box" aria-labelledby="stackTitle">
-                <h3 class="series-title" id="stackTitle">Apilado de enfoque</h3>
-                <p id="stackHint" class="soft">Marca en el visor puntos a distintas distancias, de cerca a lejos. La cámara enfoca y hace una foto en cada uno. Usa trípode y exposición manual (M), y une las fotos después en el ordenador.</p>
+                <h3 class="series-title" id="stackTitle">Focus stacking</h3>
+                <p id="stackHint" class="soft">Mark points at different distances in the live view, from near to far. The camera focuses and takes a photo at each one. Use a tripod and manual exposure (M), then merge the photos on your computer.</p>
                 <div class="tl-actions">
-                  <button type="button" id="stackPickBtn" class="btn-sec" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span class="btn-label">Marcar puntos</span></button>
-                  <button type="button" id="stackClearBtn" class="btn-sec" disabled><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="btn-label">Quitar puntos</span></button>
+                  <button type="button" id="stackPickBtn" class="btn-sec" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span class="btn-label">Mark points</span></button>
+                  <button type="button" id="stackClearBtn" class="btn-sec" disabled><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="btn-label">Clear points</span></button>
                 </div>
-                <p id="stackProgress" class="mono" aria-live="polite">0 puntos</p>
+                <p id="stackProgress" class="mono" aria-live="polite">0 points</p>
                 <div class="tl-actions">
-                  <button type="button" id="stackStartBtn" class="btn-primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Hacer la serie</span></button>
-                  <button type="button" id="stackStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Detener</span></button>
+                  <button type="button" id="stackStartBtn" class="btn-primary" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Shoot the series</span></button>
+                  <button type="button" id="stackStopBtn" class="btn-danger" disabled><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span class="btn-label">Stop</span></button>
                 </div>
               </section>
             </div>
 
-            <!-- 7. Dispositivo -->
+            <!-- 7. Device -->
             <div role="tabpanel" class="tabpanel" id="panel-device" aria-labelledby="tab-device" hidden>
               <dl class="kv-list">
-                <div><dt>Modelo</dt><dd id="sysModel" class="mono">--</dd></div>
+                <div><dt>Model</dt><dd id="sysModel" class="mono">--</dd></div>
                 <div><dt>Firmware</dt><dd id="sysFw" class="mono">--</dd></div>
-                <div><dt>Serie</dt><dd id="sysSerial" class="mono">--</dd></div>
-                <div><dt>Red Wi-Fi</dt><dd id="sysWifi">--</dd></div>
-                <div><dt>Disparos sesión</dt><dd id="sysShots" class="mono">0</dd></div>
+                <div><dt>Serial number</dt><dd id="sysSerial" class="mono">--</dd></div>
+                <div><dt>Wi-Fi network</dt><dd id="sysWifi">--</dd></div>
+                <div><dt>Shots this session</dt><dd id="sysShots" class="mono">0</dd></div>
               </dl>
               <div class="net-box">
                 <p id="netHint" class="soft"></p>
-                <button type="button" id="netBtn" class="btn-sec"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><span class="btn-label">Crear la red de la cámara</span></button>
+                <button type="button" id="netBtn" class="btn-sec"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><span class="btn-label">Create the camera's network</span></button>
               </div>
             </div>
           </div>
@@ -500,39 +501,40 @@
       </div>
       <div class="head-actions">
         <span id="dlgIndexBadge" class="badge mono">1 / 1</span>
-        <button type="button" id="dlgFullResBtn" class="btn-sec btn-sm" aria-pressed="false" title="Cargar archivo completo de 24 MP"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><span class="btn-label">24 MP</span></button>
-        <button type="button" id="dlgRotateBtn" class="btn-sec btn-sm" title="Rotar 90 grados"><svg class="icon" aria-hidden="true"><use href="#i-rotate-cw"/></svg><span class="btn-label hide-sm">Rotar 90°</span></button>
-        <a id="dlgDownload" class="btn-sec btn-sm" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="btn-label hide-sm">Descargar</span></a>
+        <button type="button" id="dlgFullResBtn" class="btn-sec btn-sm" aria-pressed="false" title="Load the full 24 MP file"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><span class="btn-label">24 MP</span></button>
+        <button type="button" id="dlgRotateBtn" class="btn-sec btn-sm" title="Rotate 90 degrees"><svg class="icon" aria-hidden="true"><use href="#i-rotate-cw"/></svg><span class="btn-label hide-sm">Rotate 90°</span></button>
+        <a id="dlgDownload" class="btn-sec btn-sm" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="btn-label hide-sm">Download</span></a>
         <span class="head-sep" aria-hidden="true"></span>
-        <button type="button" id="dlgDeleteBtn" class="btn-danger btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label hide-sm">Eliminar</span></button>
-        <button type="button" id="dlgCloseBtn" class="btn-sec btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="btn-label hide-sm">Cerrar</span></button>
+        <button type="button" id="dlgDeleteBtn" class="btn-danger btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label hide-sm">Delete</span></button>
+        <button type="button" id="dlgCloseBtn" class="btn-sec btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span class="btn-label hide-sm">Close</span></button>
       </div>
     </div>
 
     <div id="dlgStage" class="lightbox-stage">
       <img id="dlgImg" alt="Vista previa completa" draggable="false">
-      <div id="dlgLoading" class="lightbox-loading" hidden>Cargando...</div>
-      <button type="button" id="dlgPrevBtn" class="lightbox-nav lightbox-prev" aria-label="Foto anterior" title="Anterior (←)"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
-      <button type="button" id="dlgNextBtn" class="lightbox-nav lightbox-next" aria-label="Foto siguiente" title="Siguiente (→)"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+      <div id="dlgLoading" class="lightbox-loading" hidden>Loading...</div>
+      <button type="button" id="dlgPrevBtn" class="lightbox-nav lightbox-prev" aria-label="Previous photo" title="Previous (←)"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      <button type="button" id="dlgNextBtn" class="lightbox-nav lightbox-next" aria-label="Next photo" title="Next (→)"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       <div class="lightbox-zoombar">
-        <button type="button" id="dlgZoomOutBtn" class="btn-sec btn-sm" aria-label="Alejar zoom" title="Alejar (-)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
-        <button type="button" id="dlgZoomResetBtn" class="btn-sec btn-sm mono" title="Restablecer zoom (0)">100%</button>
-        <button type="button" id="dlgZoomInBtn" class="btn-sec btn-sm" aria-label="Acercar zoom" title="Acercar (+)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
+        <button type="button" id="dlgZoomOutBtn" class="btn-sec btn-sm" aria-label="Zoom out of the photo" title="Zoom out (-)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
+        <button type="button" id="dlgZoomResetBtn" class="btn-sec btn-sm mono" title="Reset zoom (0)">100%</button>
+        <button type="button" id="dlgZoomInBtn" class="btn-sec btn-sm" aria-label="Zoom in on the photo" title="Zoom in (+)"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
       </div>
     </div>
   </dialog>
 
   <dialog id="confirmDeleteDialog" class="confirm-dialog" closedby="any" aria-labelledby="confirmTitle">
     <form method="dialog" class="confirm-form">
-      <h1 id="confirmTitle"><svg class="icon" aria-hidden="true"><use href="#i-alert-triangle"/></svg>Eliminar captura</h1>
-      <p id="confirmBody" class="soft">Esta acción borrará permanentemente la imagen seleccionada de la tarjeta SD.</p>
+      <h1 id="confirmTitle"><svg class="icon" aria-hidden="true"><use href="#i-alert-triangle"/></svg>Delete photo</h1>
+      <p id="confirmBody" class="soft">This permanently deletes the selected image from the SD card.</p>
       <div class="confirm-actions">
-        <button type="submit" value="cancel" class="btn-sec" autofocus>Cancelar</button>
-        <button type="submit" value="delete" class="btn-danger is-solid"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label">Eliminar de la SD</span></button>
+        <button type="submit" value="cancel" class="btn-sec" autofocus>Cancel</button>
+        <button type="submit" value="delete" class="btn-danger is-solid"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="btn-label">Delete from SD</span></button>
       </div>
     </form>
   </dialog>
 
+  <script src="/i18n.js"></script>
   <script src="/remote.js"></script>
 </body>
 </html>

@@ -41,8 +41,8 @@
   var liveToggleBtn = document.getElementById("liveToggleBtn");
   var feedbackEl = document.getElementById("actionFeedback");
 
-  var liveEnabled = true; // lo que eligió el usuario con "Pausar visor"
-  var inGallery = false; // pestaña Galería abierta: el stream se detiene sin tocar liveEnabled
+  var liveEnabled = true; // what the user chose with "Pause live view"
+  var inGallery = false; // Gallery tab open: the stream stops without touching liveEnabled
   var mjpegActive = false;
   var lastPreviewFrames = -1;
   var stalledPolls = 0;
@@ -53,11 +53,11 @@
   var feedbackUse = feedbackEl.querySelector("use");
   var feedbackTimer = null;
 
-  // Los botones y badges llevan icono: el texto se escribe en su <span> interior para no borrarlo
+  // Buttons and badges have an icon: text goes in their inner <span> so it is not wiped
   function setBtn(btn, text, icon) {
     var lb = btn.querySelector(".btn-label");
     if (lb) lb.textContent = text;
-    if (btn.dataset.tip === "label") btn.title = text; // botones solo icono: el tooltip sigue al estado
+    if (btn.dataset.tip === "label") btn.title = text; // icon-only buttons: the tooltip follows the state
     var u = icon && btn.querySelector("use");
     if (u) u.setAttribute("href", "#" + icon);
   }
@@ -87,7 +87,7 @@
     feedbackText.textContent = text;
     feedbackEl.classList.toggle("is-err", !!isErr);
     feedbackUse.setAttribute("href", isErr ? "#i-alert-circle" : "#i-check-circle");
-    // Aviso superpuesto en el visor: un OK se atenúa a los 4 s; un error se queda hasta el siguiente aviso
+    // Notice over the live view: an OK fades after 4 s; an error stays until the next notice
     feedbackEl.classList.add("is-shown");
     if (feedbackTimer) clearTimeout(feedbackTimer);
     feedbackTimer = isErr ? null : setTimeout(function () {
@@ -102,18 +102,18 @@
 
   async function apiPost(url) {
     try {
-      // El servidor exige POST + esta cabecera en toda ruta que cambia estado
+      // The server requires POST + this header on every route that changes state
       var res = await fetch(url, { method: "POST", headers: { "X-A6000-Remote": "1" } });
       var data = await res.json();
       if (data.ok === false) {
-        setFeedback("Error: " + (data.error || "operación rechazada"), true);
+        setFeedback("Error: " + (data.error || L("operación rechazada", "request rejected")), true);
       } else {
         setFeedback(data.message || "OK (" + new Date().toLocaleTimeString() + ")", false);
       }
       refreshStatus();
       return data;
     } catch (err) {
-      setFeedback("Sin respuesta de la cámara", true);
+      setFeedback(L("Sin respuesta de la cámara", "No answer from the camera"), true);
       return null;
     }
   }
@@ -142,7 +142,7 @@
       el.dataset.opts = key;
       if (held) el.value = prev;
     }
-    // Mientras el usuario interactúa o hay un envío pendiente, el valor del status no pisa el suyo
+    // While the user is interacting or a send is pending, the status value does not overwrite theirs
     if (!held && current !== undefined && current !== null && String(current) !== "") {
       el.value = String(current);
     }
@@ -151,59 +151,59 @@
 
   var ES_LABELS = {
     sceneMode: {
-      "program-auto": "P (Programa)", "aperture-priority": "A (Prioridad apertura)",
-      "shutter-speed": "S (Prioridad velocidad)", "manual-exposure": "M (Manual)", "auto": "Auto",
-      "portrait": "Retrato", "landscape": "Paisaje", "night": "Nocturno", "night-portrait": "Retrato nocturno",
-      "sunset": "Puesta de sol", "sports": "Deportes", "hand-held-twilight": "Crepúsculo a mano",
-      "anti-motion-blur": "Anti-movimiento", "macro": "Macro"
+      "program-auto": L("P (Programa)", "P (Program)"), "aperture-priority": L("A (Prioridad apertura)", "A (Aperture priority)"),
+      "shutter-speed": L("S (Prioridad velocidad)", "S (Shutter priority)"), "manual-exposure": "M (Manual)", "auto": "Auto",
+      "portrait": L("Retrato", "Portrait"), "landscape": L("Paisaje", "Landscape"), "night": L("Nocturno", "Night"), "night-portrait": L("Retrato nocturno", "Night portrait"),
+      "sunset": L("Puesta de sol", "Sunset"), "sports": L("Deportes", "Sports"), "hand-held-twilight": L("Crepúsculo a mano", "Hand-held twilight"),
+      "anti-motion-blur": L("Anti-movimiento", "Anti motion blur"), "macro": "Macro"
     },
     pictureEffect: {
-      "off": "No", "toy-camera": "Cámara de juguete", "pop-color": "Color pop", "posterization": "Posterización",
-      "retro-photo": "Foto retro", "soft-high-key": "Alta luminosidad suave", "part-color": "Color parcial",
-      "rough-mono": "Mono granulado", "soft-focus": "Enfoque suave", "hdr-art": "HDR pintura",
-      "richtone-mono": "Mono tonos ricos", "miniature": "Miniatura", "illust": "Ilustración", "watercolor": "Acuarela"
+      "off": L("No", "Off"), "toy-camera": L("Cámara de juguete", "Toy camera"), "pop-color": L("Color pop", "Pop color"), "posterization": L("Posterización", "Posterization"),
+      "retro-photo": L("Foto retro", "Retro photo"), "soft-high-key": L("Alta luminosidad suave", "Soft high-key"), "part-color": L("Color parcial", "Partial color"),
+      "rough-mono": L("Mono granulado", "High contrast mono"), "soft-focus": L("Enfoque suave", "Soft focus"), "hdr-art": L("HDR pintura", "HDR painting"),
+      "richtone-mono": L("Mono tonos ricos", "Rich-tone mono"), "miniature": L("Miniatura", "Miniature"), "illust": L("Ilustración", "Illustration"), "watercolor": L("Acuarela", "Watercolor")
     },
-    dro: { "off": "Desactivado", "auto": "Auto", "on": "Activado" },
-    hdr: { "off": "Desactivado", "auto": "Auto", "on": "Activado" },
-    meteringMode: { "multi": "Múltiple", "center-weighted": "Ponderada al centro", "center-spot": "Puntual" },
-    flashMode: { "auto": "Auto", "on": "Forzado", "off": "Desactivado" },
+    dro: { "off": L("Desactivado", "Off"), "auto": "Auto", "on": L("Activado", "On") },
+    hdr: { "off": L("Desactivado", "Off"), "auto": "Auto", "on": L("Activado", "On") },
+    meteringMode: { "multi": L("Múltiple", "Multi"), "center-weighted": L("Ponderada al centro", "Center-weighted"), "center-spot": L("Puntual", "Spot") },
+    flashMode: { "auto": "Auto", "on": L("Forzado", "Always on"), "off": L("Desactivado", "Off") },
     storageFormat: { "jpeg": "JPEG", "raw": "RAW", "rawjpeg": "RAW + JPEG" },
     focusAreaMode: {
-      "multi": "Múltiple", "center": "Centro", "flex-spot": "Punto flexible"
+      "multi": L("Múltiple", "Multi"), "center": L("Centro", "Center"), "flex-spot": L("Punto flexible", "Flexible spot")
     },
-    afMode: { "af-a": "AF-A (automático)", "af-s": "AF-S (simple)", "af-c": "AF-C (continuo)" },
-    burstSpeed: { "low": "Baja", "middle": "Media", "high": "Alta" },
-    bracketMode: { "exposure": "Exposición", "white-balance": "Balance de blancos", "dro": "DRO" },
-    imageSize: { "small": "Pequeño (S)", "midium": "Medio (M)", "large": "Grande (L)" },
+    afMode: { "af-a": L("AF-A (automático)", "AF-A (automatic)"), "af-s": L("AF-S (simple)", "AF-S (single)"), "af-c": L("AF-C (continuo)", "AF-C (continuous)") },
+    burstSpeed: { "low": L("Baja", "Low"), "middle": L("Media", "Medium"), "high": L("Alta", "High") },
+    bracketMode: { "exposure": L("Exposición", "Exposure"), "white-balance": L("Balance de blancos", "White balance"), "dro": "DRO" },
+    imageSize: { "small": L("Pequeño (S)", "Small (S)"), "midium": L("Medio (M)", "Medium (M)"), "large": L("Grande (L)", "Large (L)") },
     wb: {
-      "auto": "Auto", "daylight": "Luz día", "shade": "Sombra", "cloudy": "Nublado", "cloudy-daylight": "Nublado",
-      "incandescent": "Incandescente", "fluorescent": "Fluorescente", "warm-fluorescent": "Fluor. cálido",
-      "cool-white-fluorescent": "Fluor. blanco frío", "day-white-fluorescent": "Fluor. blanco día",
-      "daylight-fluorescent": "Fluor. luz día",
-      "fluorescent-coolwhite": "Fluor. blanco frío", "fluorescent-daywhite": "Fluor. blanco día",
-      "fluorescent-daylight": "Fluor. luz día", "underwater-auto": "Subacuático", "white-fluorescent": "Fluor. blanco", "flash": "Flash",
-      "custom": "Personalizado", "custom1": "Personalizado 1", "custom2": "Personalizado 2", "custom3": "Personalizado 3",
-      "color-temp": "Temp. color", "color-temperature": "Temp. color", "underwater": "Subacuático", "twilight": "Crepúsculo"
+      "auto": "Auto", "daylight": L("Luz día", "Daylight"), "shade": L("Sombra", "Shade"), "cloudy": L("Nublado", "Cloudy"), "cloudy-daylight": L("Nublado", "Cloudy"),
+      "incandescent": L("Incandescente", "Incandescent"), "fluorescent": L("Fluorescente", "Fluorescent"), "warm-fluorescent": L("Fluor. cálido", "Fluor. warm"),
+      "cool-white-fluorescent": L("Fluor. blanco frío", "Fluor. cool white"), "day-white-fluorescent": L("Fluor. blanco día", "Fluor. day white"),
+      "daylight-fluorescent": L("Fluor. luz día", "Fluor. daylight"),
+      "fluorescent-coolwhite": L("Fluor. blanco frío", "Fluor. cool white"), "fluorescent-daywhite": L("Fluor. blanco día", "Fluor. day white"),
+      "fluorescent-daylight": L("Fluor. luz día", "Fluor. daylight"), "underwater-auto": L("Subacuático", "Underwater"), "white-fluorescent": L("Fluor. blanco", "Fluor. white"), "flash": "Flash",
+      "custom": L("Personalizado", "Custom"), "custom1": L("Personalizado 1", "Custom 1"), "custom2": L("Personalizado 2", "Custom 2"), "custom3": L("Personalizado 3", "Custom 3"),
+      "color-temp": L("Temp. color", "Color temp."), "color-temperature": L("Temp. color", "Color temp."), "underwater": L("Subacuático", "Underwater"), "twilight": L("Crepúsculo", "Twilight")
     },
     focusMode: {
       "auto": "AF", "af-s": "AF-S", "af-c": "AF-C", "continuous-picture": "AF-C", "dmf": "DMF",
-      "direct-manual-focus": "DMF", "manual": "MF", "mf": "MF", "macro": "Macro", "infinity": "Infinito", "fixed": "Fijo"
+      "direct-manual-focus": "DMF", "manual": "MF", "mf": "MF", "macro": "Macro", "infinity": L("Infinito", "Infinity"), "fixed": L("Fijo", "Fixed")
     },
-    driveMode: { "single": "Único", "burst": "Ráfaga", "continuous": "Ráfaga", "bracket": "Bracket" },
+    driveMode: { "single": L("Único", "Single"), "burst": L("Ráfaga", "Burst"), "continuous": L("Ráfaga", "Burst"), "bracket": "Bracket" },
     colorMode: {
-      "standard": "Estándar", "vivid": "Vivo", "neutral": "Neutro", "portrait": "Retrato", "landscape": "Paisaje",
-      "mono": "B/N", "red-leaves": "Hojas de otoño", "black-white": "B/N", "black-and-white": "B/N", "bw": "B/N", "clear": "Claro", "deep": "Profundo",
-      "light": "Luminoso", "sunset": "Atardecer", "night": "Nocturno", "night-scene": "Nocturno",
-      "autumn-leaves": "Hojas de otoño", "autumn": "Hojas de otoño", "sepia": "Sepia"
+      "standard": L("Estándar", "Standard"), "vivid": L("Vivo", "Vivid"), "neutral": L("Neutro", "Neutral"), "portrait": L("Retrato", "Portrait"), "landscape": L("Paisaje", "Landscape"),
+      "mono": L("B/N", "B&W"), "red-leaves": L("Hojas de otoño", "Autumn leaves"), "black-white": L("B/N", "B&W"), "black-and-white": L("B/N", "B&W"), "bw": L("B/N", "B&W"), "clear": L("Claro", "Clear"), "deep": L("Profundo", "Deep"),
+      "light": L("Luminoso", "Light"), "sunset": L("Atardecer", "Sunset"), "night": L("Nocturno", "Night"), "night-scene": L("Nocturno", "Night"),
+      "autumn-leaves": L("Hojas de otoño", "Autumn leaves"), "autumn": L("Hojas de otoño", "Autumn leaves"), "sepia": "Sepia"
     }
   };
 
-  // Claves sin mapa completo: el valor crudo se muestra legible en vez de tal cual
+  // Keys without a full map: the raw value is shown in readable form
   var PRETTY_KEYS = { wb: 1, focusMode: 1, driveMode: 1, colorMode: 1 };
 
   function esLabel(key, v) {
-    if (key === "bracketCount") return v + " fotos";
-    if (key === "bracketStep") return "±" + (Number(v) / 10).toFixed(1).replace(".", ",") + " EV";
+    if (key === "bracketCount") return v + L(" fotos", " photos");
+    if (key === "bracketStep") return "±" + (Number(v) / 10).toFixed(1).replace(".", L(",", ".")) + " EV";
     var m = ES_LABELS[key];
     if (m && m[v] !== undefined) return m[v];
     var norm = String(v).toLowerCase().replace(/[_\s]+/g, "-");
@@ -219,7 +219,7 @@
     return function (v) { return esLabel(key, v); };
   }
 
-  // [id del select, clave de ajuste (status.supported / data-setting), clave en status.exposure]
+  // [select id, setting key (status.supported / data-setting), key in status.exposure]
   var ADV_SELECTS = [
     ["sceneModeSelect", "sceneMode", "sceneMode"],
     ["meteringSelect", "meteringMode", "meteringMode"],
@@ -244,99 +244,99 @@
   try { histVisible = localStorage.getItem("a6000-hist") !== "0"; } catch (e) {}
   var lastTouch = { x: 0.5, y: 0.5 };
 
-  // Frase bajo cada control con lo que hace la opción elegida
+  // Sentence under each control saying what the chosen option does
   var HINTS = {
     sceneMode: {
-      "program-auto": "La cámara elige apertura y velocidad; el resto lo decides tú.",
-      "aperture-priority": "Eliges la apertura (cuánto fondo sale borroso) y la cámara pone la velocidad.",
-      "shutter-speed": "Eliges la velocidad (congelar o dejar rastro) y la cámara pone la apertura.",
-      "manual-exposure": "Eliges apertura y velocidad."
+      "program-auto": L("La cámara elige apertura y velocidad; el resto lo decides tú.", "The camera picks aperture and shutter speed; the rest is up to you."),
+      "aperture-priority": L("Eliges la apertura (cuánto fondo sale borroso) y la cámara pone la velocidad.", "You pick the aperture (how blurred the background is) and the camera sets the shutter speed."),
+      "shutter-speed": L("Eliges la velocidad (congelar o dejar rastro) y la cámara pone la apertura.", "You pick the shutter speed (freeze or blur motion) and the camera sets the aperture."),
+      "manual-exposure": L("Eliges apertura y velocidad.", "You pick aperture and shutter speed.")
     },
     meteringMode: {
-      "multi": "Mide la luz de todo el encuadre. Para casi todo.",
-      "center-weighted": "Mide todo, pero cuenta más el centro.",
-      "center-spot": "Mide solo un círculo pequeño en el centro. Para contraluces."
+      "multi": L("Mide la luz de todo el encuadre. Para casi todo.", "Meters the whole frame. Good for almost everything."),
+      "center-weighted": L("Mide todo, pero cuenta más el centro.", "Meters everything, but the center counts more."),
+      "center-spot": L("Mide solo un círculo pequeño en el centro. Para contraluces.", "Meters only a small circle in the center. For backlit scenes.")
     },
     focusMode: {
-      "manual": "Enfocas tú con el anillo del objetivo.",
-      "auto": "Enfoca la cámara.",
-      "dmf": "Enfoca la cámara y luego puedes retocar con el anillo."
+      "manual": L("Enfocas tú con el anillo del objetivo.", "You focus with the lens ring."),
+      "auto": L("Enfoca la cámara.", "The camera focuses."),
+      "dmf": L("Enfoca la cámara y luego puedes retocar con el anillo.", "The camera focuses, then you can fine-tune with the ring.")
     },
     afMode: {
-      "af-a": "La cámara decide entre AF-S y AF-C según se mueva el sujeto.",
-      "af-s": "Enfoca una vez y se queda ahí. Para sujetos quietos.",
-      "af-c": "Sigue enfocando todo el rato. Para sujetos en movimiento."
+      "af-a": L("La cámara decide entre AF-S y AF-C según se mueva el sujeto.", "The camera switches between AF-S and AF-C depending on whether the subject moves."),
+      "af-s": L("Enfoca una vez y se queda ahí. Para sujetos quietos.", "Focuses once and stays there. For still subjects."),
+      "af-c": L("Sigue enfocando todo el rato. Para sujetos en movimiento.", "Keeps focusing all the time. For moving subjects.")
     },
     focusAreaMode: {
-      "multi": "La cámara elige entre 25 zonas de casi todo el encuadre. Para escenas generales.",
-      "center": "Enfoca siempre en el centro. Para encuadrar primero y recomponer después.",
-      "flex-spot": "Enfoca en el punto marcado. Toca la imagen del visor para moverlo."
+      "multi": L("La cámara elige entre 25 zonas de casi todo el encuadre. Para escenas generales.", "The camera picks from 25 zones covering most of the frame. For general scenes."),
+      "center": L("Enfoca siempre en el centro. Para encuadrar primero y recomponer después.", "Always focuses in the center. For focusing first and recomposing after."),
+      "flex-spot": L("Enfoca en el punto marcado. Toca la imagen del visor para moverlo.", "Focuses on the marked point. Tap the live view to move it.")
     },
     driveMode: {
-      "single": "Una foto por disparo.",
-      "burst": "Fotos seguidas, muy juntas en el tiempo.",
-      "bracket": "Varias fotos de la misma escena, cada una con un ajuste distinto."
+      "single": L("Una foto por disparo.", "One photo per press."),
+      "burst": L("Fotos seguidas, muy juntas en el tiempo.", "Photos in quick succession."),
+      "bracket": L("Varias fotos de la misma escena, cada una con un ajuste distinto.", "Several photos of the same scene, each with a different setting.")
     },
     bracketMode: {
-      "exposure": "Cada foto con distinta luz: más oscura, normal y más clara.",
-      "white-balance": "Tres fotos, cada una con un tono de blanco distinto.",
-      "dro": "Tres fotos, cada una con las sombras más o menos aclaradas."
+      "exposure": L("Cada foto con distinta luz: más oscura, normal y más clara.", "Each photo with different exposure: darker, normal and brighter."),
+      "white-balance": L("Tres fotos, cada una con un tono de blanco distinto.", "Three photos, each with a different white balance."),
+      "dro": L("Tres fotos, cada una con las sombras más o menos aclaradas.", "Three photos, each with the shadows lifted more or less.")
     },
     dro: {
-      "off": "Sin corrección de sombras.", "auto": "La cámara aclara las sombras si hace falta.",
-      "on": "Aclara siempre las sombras."
+      "off": L("Sin corrección de sombras.", "No shadow correction."), "auto": L("La cámara aclara las sombras si hace falta.", "The camera lifts the shadows when needed."),
+      "on": L("Aclara siempre las sombras.", "Always lifts the shadows.")
     },
     hdr: {
-      "off": "Una sola toma.", "auto": "Une tres tomas para no perder luces ni sombras.",
-      "on": "Une tres tomas para no perder luces ni sombras, con la diferencia de exposición fija."
+      "off": L("Una sola toma.", "A single shot."), "auto": L("Une tres tomas para no perder luces ni sombras.", "Merges three shots to keep highlights and shadows."),
+      "on": L("Une tres tomas para no perder luces ni sombras, con la diferencia de exposición fija.", "Merges three shots to keep highlights and shadows, with a fixed exposure difference.")
     },
     storageFormat: {
-      "jpeg": "Lista para compartir, ocupa poco. Permite HDR y efectos.",
-      "raw": "Para revelar en el ordenador. Sin HDR ni efectos.",
-      "rawjpeg": "Guarda las dos versiones de cada foto. Sin HDR ni efectos."
+      "jpeg": L("Lista para compartir, ocupa poco. Permite HDR y efectos.", "Ready to share, small files. Allows HDR and effects."),
+      "raw": L("Para revelar en el ordenador. Sin HDR ni efectos.", "For developing on a computer. No HDR or effects."),
+      "rawjpeg": L("Guarda las dos versiones de cada foto. Sin HDR ni efectos.", "Saves both versions of each photo. No HDR or effects.")
     }
   };
-  // Recetas de color: solo afectan al JPEG. No tocan la exposición, así que el RAW queda igual.
-  // Lo que una receta no dice va a su valor neutro. pic: cielo, sol y suelo del dibujo.
+  // Color recipes: they only affect the JPEG. They do not touch exposure, so the RAW stays the same.
+  // Anything a recipe leaves out goes to its neutral value. pic: sky, sun and ground of the drawing.
   var RECIPE_BASE = {
     wb: "auto", wbAmber: 0, wbMagenta: 0, colorMode: "standard",
     contrast: 0, saturation: 0, sharpness: 0, dro: "auto"
   };
   var RECIPES = {
-    none: { name: "Sin receta", hint: "El color normal de la cámara.", pic: ["#9cc4e4", "#fff3c4", "#7fa05a"], set: {} },
+    none: { name: L("Sin receta", "No recipe"), hint: L("El color normal de la cámara.", "The camera's normal color."), pic: ["#9cc4e4", "#fff3c4", "#7fa05a"], set: {} },
     warm: {
-      name: "Cálido suave", hint: "Tonos cálidos y contraste suave. Para interiores y retratos.",
+      name: L("Cálido suave", "Soft warm"), hint: L("Tonos cálidos y contraste suave. Para interiores y retratos.", "Warm tones and soft contrast. For interiors and portraits."),
       pic: ["#e8cfae", "#fff0cf", "#b08d57"], set: { wbAmber: 3, wbMagenta: 1, contrast: -1, saturation: -1 }
     },
     film: {
-      name: "Película", hint: "Color contenido, algo cálido y un punto verdoso, como un carrete.",
+      name: L("Película", "Film"), hint: L("Color contenido, algo cálido y un punto verdoso, como un carrete.", "Restrained color, slightly warm with a hint of green, like a film roll."),
       pic: ["#a9c3b4", "#f4e3b0", "#6f7d4c"],
       set: { colorMode: "neutral", wbAmber: 2, wbMagenta: -1, contrast: 1, saturation: 2 }
     },
     golden: {
-      name: "Hora dorada", hint: "Refuerza naranjas y rojos, como al atardecer.",
+      name: L("Hora dorada", "Golden hour"), hint: L("Refuerza naranjas y rojos, como al atardecer.", "Boosts oranges and reds, like at sunset."),
       pic: ["#f0a35e", "#ffe08a", "#7a4a2a"], set: { colorMode: "sunset", wbAmber: 2, wbMagenta: 1 }
     },
     street: {
-      name: "Reportaje", hint: "Poco color, contraste alto y detalle marcado. Para calle.",
+      name: L("Reportaje", "Reportage"), hint: L("Poco color, contraste alto y detalle marcado. Para calle.", "Little color, high contrast and crisp detail. For the street."),
       pic: ["#a3abb0", "#e4e2da", "#565b52"],
       set: { colorMode: "neutral", wbAmber: -1, contrast: 2, saturation: -4, sharpness: 1 }
     },
     night: {
-      name: "Noche fría", hint: "Azulado y con más contraste. Para luces de ciudad de noche.",
+      name: L("Noche fría", "Cool night"), hint: L("Azulado y con más contraste. Para luces de ciudad de noche.", "Bluish with more contrast. For city lights at night."),
       pic: ["#2b3a75", "#f08ac0", "#141a38"], set: { wbAmber: -2, wbMagenta: 1, contrast: 1 }
     },
     pastel: {
-      name: "Pastel", hint: "Claro, con poco contraste y las sombras abiertas.",
+      name: "Pastel", hint: L("Claro, con poco contraste y las sombras abiertas.", "Bright, with low contrast and open shadows."),
       pic: ["#cfe3ee", "#fdeee4", "#bccdae"],
       set: { colorMode: "light", wbAmber: 1, wbMagenta: 1, contrast: -3, saturation: -4, dro: "on", droLevel: 5 }
     },
     bw: {
-      name: "B/N intenso", hint: "Blanco y negro con negros profundos.",
+      name: L("B/N intenso", "Bold B&W"), hint: L("Blanco y negro con negros profundos.", "Black and white with deep blacks."),
       pic: ["#8a8a8a", "#ffffff", "#161616"], set: { colorMode: "mono", contrast: 2, sharpness: 1 }
     },
     bwsoft: {
-      name: "B/N suave", hint: "Blanco y negro con muchos grises y sombras abiertas.",
+      name: L("B/N suave", "Soft B&W"), hint: L("Blanco y negro con muchos grises y sombras abiertas.", "Black and white with many grays and open shadows."),
       pic: ["#c4c4c4", "#efefef", "#7d7d7d"], set: { colorMode: "mono", contrast: -2, dro: "on", droLevel: 2 }
     }
   };
@@ -345,7 +345,7 @@
     [RECIPE_BASE, RECIPES[id].set].forEach(function (o) { Object.keys(o).forEach(function (k) { out[k] = o[k]; }); });
     return out;
   }
-  // La receta que coincide con lo que hay puesto en la cámara; "" si has retocado algo
+  // The recipe that matches what is set on the camera; "" if something was changed
   function activeRecipe(exp) {
     return Object.keys(RECIPES).filter(function (id) {
       var v = recipeValues(id);
@@ -363,9 +363,9 @@
   function fineLabel(key, v) {
     var n = Number(v);
     if (key === "wbTemp") return n + " K";
-    if (key === "droLevel") return "Nivel " + n;
-    if (key === "wbAmber" && n) return (n > 0 ? "Ámbar " : "Azul ") + Math.abs(n);
-    if (key === "wbMagenta" && n) return (n > 0 ? "Magenta " : "Verde ") + Math.abs(n);
+    if (key === "droLevel") return L("Nivel ", "Level ") + n;
+    if (key === "wbAmber" && n) return (n > 0 ? L("Ámbar ", "Amber ") : L("Azul ", "Blue ")) + Math.abs(n);
+    if (key === "wbMagenta" && n) return (n > 0 ? "Magenta " : L("Verde ", "Green ")) + Math.abs(n);
     return (n > 0 ? "+" : "") + n;
   }
   function updateColor(exp, sup) {
@@ -386,29 +386,29 @@
   var curExp = {};
 
   function hintFor(key, v) {
-    if (key === "focusAreaMode" && curExp.focusMode === "manual") return "En MF enfocas tú: el área se usará al volver a AF.";
+    if (key === "focusAreaMode" && curExp.focusMode === "manual") return L("En MF enfocas tú: el área se usará al volver a AF.", "In MF you focus yourself: the area applies when you go back to AF.");
     if (key === "recipe") {
-      if (curExp.storageFormat === "raw") return "Solo afecta al JPEG: ahora guardas únicamente RAW.";
-      return RECIPES[v] ? RECIPES[v].hint : "Ajustes propios: no coinciden con ninguna receta.";
+      if (curExp.storageFormat === "raw") return L("Solo afecta al JPEG: ahora guardas únicamente RAW.", "Only affects the JPEG: you are saving RAW only.");
+      return RECIPES[v] ? RECIPES[v].hint : L("Ajustes propios: no coinciden con ninguna receta.", "Your own settings: they match no recipe.");
     }
     if (key === "imageSize") {
-      if (curExp.storageFormat === "raw") return "Solo afecta al JPEG: ahora guardas únicamente RAW.";
+      if (curExp.storageFormat === "raw") return L("Solo afecta al JPEG: ahora guardas únicamente RAW.", "Only affects the JPEG: you are saving RAW only.");
       return (IMAGE_SIZES[curExp.aspectRatio] || {})[v] || "";
     }
     if (key === "selfTimer") {
-      if (Number(v)) return "Mientras esté puesto no hay bracket.";
-      return curExp.driveMode && curExp.driveMode !== "single" ? "Al ponerlo, el tipo de disparo vuelve a Único." : "";
+      if (Number(v)) return L("Mientras esté puesto no hay bracket.", "No bracketing while it is on.");
+      return curExp.driveMode && curExp.driveMode !== "single" ? L("Al ponerlo, el tipo de disparo vuelve a Único.", "Turning it on sets the drive mode back to Single.") : "";
     }
-    if (key === "bracketStep" && Number(v) > 7) return "Con pasos de 1 EV o más, la cámara hace 3 fotos.";
+    if (key === "bracketStep" && Number(v) > 7) return L("Con pasos de 1 EV o más, la cámara hace 3 fotos.", "With steps of 1 EV or more, the camera takes 3 photos.");
     return (HINTS[key] || {})[v] || "";
   }
 
-  // Comprobado en la A6000 ajuste a ajuste: la cámara anuncia estas opciones siempre, pero las ignora según lo demás que
-  // haya puesto. Solo se ofrecen las que surten efecto.
+  // Checked on the A6000 setting by setting: the camera always advertises these options, but ignores them depending on
+  // what else is set. Only the ones that take effect are offered.
   function isCreative(mode) {
     return /^(program-auto|aperture-priority|shutter-speed|manual-exposure)$/.test(mode);
   }
-  // Lo que admite cada escena; en todas, la cámara decide además exposición, color, área de enfoque y modo AF
+  // What each scene allows; in all of them the camera also decides exposure, color, focus area and AF mode
   var SCENE_FLASH = {
     "landscape": /^(on|off)$/, "sunset": /^(on|off)$/, "sports": /^(on|off)$/,
     "night": /^off$/, "hand-held-twilight": /^off$/, "anti-motion-blur": /^off$/, "night-portrait": /^on$/
@@ -453,7 +453,7 @@
     });
   });
 
-  // Campos que la cámara bloquea ahora: se ocultan y una nota explica cómo recuperarlos
+  // Fields the camera is blocking now: they are hidden and a note explains how to get them back
   function updateLocks(exp) {
     var mode = exp.sceneMode;
     var free = isCreative(mode);
@@ -461,15 +461,15 @@
     var effect = !!exp.pictureEffect && exp.pictureEffect !== "off";
     var hdr = hasHdr(exp);
     var scene = !free && mode !== "auto";
-    var toP = ["Pasar a P (Programa)", "sceneMode", "program-auto"];
+    var toP = [L("Pasar a P (Programa)", "Switch to P (Program)"), "sceneMode", "program-auto"];
     function show(id, on) { document.getElementById(id).closest(".field").hidden = !on; }
     function note(id, text, act) { setNote.apply(null, [id, text].concat(act || [])); }
-    // Con una sola opción no hay nada que elegir
+    // With a single option there is nothing to choose
     function choice(id) { return document.getElementById(id).options.length > 1; }
 
     document.querySelector(".stepper-grid").hidden = !free;
     ["evRange", "isoSelect", "meteringSelect"].forEach(function (id) { show(id, free); });
-    note("expNote", free ? "" : "En este modo la cámara decide la exposición, el ISO y la medición.", toP);
+    note("expNote", free ? "" : L("En este modo la cámara decide la exposición, el ISO y la medición.", "In this mode the camera decides exposure, ISO and metering."), toP);
     [["valAp", mode === "aperture-priority" || mode === "manual-exposure"],
       ["valSs", mode === "shutter-speed" || mode === "manual-exposure"]].forEach(function (d) {
       var box = document.getElementById(d[0]).closest(".stepper-box");
@@ -486,25 +486,25 @@
     show("droSelect", free && !effect && !hdr);
     show("effectSelect", free && !raw);
     show("hdrSelect", free && !raw && !effect);
-    if (!free) note("colorNote", "En este modo la cámara decide el color.", toP);
-    else if (raw) note("colorNote", "Los efectos y el HDR solo funcionan guardando en JPEG.", ["Guardar solo JPEG", "storageFormat", "jpeg"]);
-    else if (effect) note("colorNote", "Con un efecto puesto no se aplican estilo, DRO ni HDR.", ["Quitar el efecto", "pictureEffect", "off"]);
+    if (!free) note("colorNote", L("En este modo la cámara decide el color.", "In this mode the camera decides the color."), toP);
+    else if (raw) note("colorNote", L("Los efectos y el HDR solo funcionan guardando en JPEG.", "Effects and HDR only work when saving as JPEG."), [L("Guardar solo JPEG", "Save JPEG only"), "storageFormat", "jpeg"]);
+    else if (effect) note("colorNote", L("Con un efecto puesto no se aplican estilo, DRO ni HDR.", "With an effect on, style, DRO and HDR do not apply."), [L("Quitar el efecto", "Turn the effect off"), "pictureEffect", "off"]);
     else note("colorNote", "");
 
     show("afModeSelect", !scene);
     show("areaSelect", !scene);
-    note("focusNote", scene ? "En esta escena la cámara elige el área de enfoque y el modo AF." : "", toP);
+    note("focusNote", scene ? L("En esta escena la cámara elige el área de enfoque y el modo AF.", "In this scene the camera picks the focus area and AF mode.") : "", toP);
 
     show("driveSelect", choice("driveSelect"));
     show("selfTimerSelect", choice("selfTimerSelect"));
     show("flashSelect", choice("flashSelect"));
     if (exp.driveMode === "bracket") show("bracketCountSelect", choice("bracketCountSelect"));
-    if (scene) note("shootNote", mode === "sports" ? "En Deportes la cámara dispara siempre en ráfaga." : "En esta escena no hay ráfaga ni bracket.", toP);
-    else if (hdr) note("shootNote", "Con HDR no hay ráfaga, bracket ni autodisparador.", ["Quitar el HDR", "hdr", "off"]);
+    if (scene) note("shootNote", mode === "sports" ? L("En Deportes la cámara dispara siempre en ráfaga.", "In Sports the camera always shoots in bursts.") : L("En esta escena no hay ráfaga ni bracket.", "No burst or bracketing in this scene."), toP);
+    else if (hdr) note("shootNote", L("Con HDR no hay ráfaga, bracket ni autodisparador.", "With HDR there is no burst, bracketing or self-timer."), [L("Quitar el HDR", "Turn HDR off"), "hdr", "off"]);
     else note("shootNote", "");
 
     show("storageSelect", choice("storageSelect"));
-    note("fileNote", isMultiShot(mode) ? "Esta escena solo guarda en JPEG." : "", toP);
+    note("fileNote", isMultiShot(mode) ? L("Esta escena solo guarda en JPEG.", "This scene only saves JPEG.") : "", toP);
   }
 
   function updateAdvanced(st, exp, sup) {
@@ -525,8 +525,8 @@
     var af = st.lastAf || {};
     var afEl = document.getElementById("afResult");
     if (af.known) {
-      setBadge(afEl, "AF: " + (af.ok ? "enfocado" : "sin enfoque") +
-        (af.ageMs >= 0 ? " · hace " + Math.round(af.ageMs / 1000) + " s" : ""),
+      setBadge(afEl, "AF: " + (af.ok ? L("enfocado", "in focus") : L("sin enfoque", "not in focus")) +
+        (af.ageMs >= 0 ? L(" · hace ", " · ") + Math.round(af.ageMs / 1000) + L(" s", " s ago") : ""),
         af.ok ? "good" : "bad", af.ok ? "i-check-circle" : "i-x-circle");
     } else {
       setBadge(afEl, "AF: --", null, "i-focus");
@@ -536,13 +536,13 @@
     var restoreBtn = document.getElementById("afRestoreBtn");
     restoreBtn.disabled = !touch.savedArea;
     restoreBtn.title = touch.savedArea
-      ? "Vuelve al área de enfoque anterior: " + esLabel("focusAreaMode", touch.savedArea)
-      : "Vuelve al área de enfoque que había antes del toque";
+      ? L("Vuelve al área de enfoque anterior: ", "Go back to the previous focus area: ") + esLabel("focusAreaMode", touch.savedArea)
+      : L("Vuelve al área de enfoque que había antes del toque", "Go back to the focus area used before the tap");
 
     var mag = st.magnify || {};
     magOn = !!mag.on;
     var magBtn = document.getElementById("magBtn");
-    setBtn(magBtn, magOn ? "Lupa: activa" : "Lupa");
+    setBtn(magBtn, magOn ? L("Lupa: activa", "Magnifier: on") : L("Lupa", "Magnifier"));
     setPressed(magBtn, magOn);
 
     histSupported = !!(st.histogram && st.histogram.available);
@@ -566,10 +566,10 @@
       var res = await fetch("/api/network?mode=" + (toOwn ? "own" : "home"), { method: "POST", headers: { "X-A6000-Remote": "1" } });
       if (!res.ok) throw new Error("HTTP " + res.status);
       setFeedback(toOwn
-        ? "Mira la pantalla de la cámara y escanea el QR. Si nadie se conecta en 3 minutos, vuelve a la Wi-Fi anterior."
-        : "La cámara vuelve a la Wi-Fi de casa.");
+        ? L("Mira la pantalla de la cámara y escanea el QR. Si nadie se conecta en 3 minutos, vuelve a la Wi-Fi anterior.", "Look at the camera screen and scan the QR code. If nobody connects within 3 minutes, it goes back to the previous Wi-Fi.")
+        : L("La cámara vuelve a la Wi-Fi de casa.", "The camera is going back to your home Wi-Fi."));
     } catch (err) {
-      setFeedback("No se pudo cambiar de red", true);
+      setFeedback(L("No se pudo cambiar de red", "Could not switch networks"), true);
     }
     setTimeout(function () { btn.disabled = false; }, 3000);
   });
@@ -598,7 +598,7 @@
         zoomInfo = " · Pos " + zm.opticalPosition + "%";
       }
       document.getElementById("lensText").textContent =
-        (lens.name ? ("Objetivo: " + lens.name + lensVer) : "Objetivo: montura E") + zoomInfo;
+        (lens.name ? (L("Objetivo: ", "Lens: ") + lens.name + lensVer) : L("Objetivo: montura E", "Lens: E-mount")) + zoomInfo;
 
       var exp = st.exposure || {};
       var sup = st.supported || {};
@@ -619,7 +619,7 @@
 
       var evRange = document.getElementById("evRange");
       evStepCur = evStep;
-      // Mientras se arrastra (o acaba de enviarse) el EV, el status no pisa el valor del usuario
+      // While EV is being dragged (or was just sent), the status does not overwrite the user's value
       if (!evBusy()) {
         if (exp.evMin !== undefined && exp.evMax !== undefined && exp.evMax > exp.evMin) {
           evRange.min = exp.evMin;
@@ -650,14 +650,14 @@
       updateStack(st);
       var tl = st.timelapse || {};
       var tlBadge = document.getElementById("tlStateBadge");
-      setBadge(tlBadge, tl.active ? "Activo" : "Inactivo", tl.active ? "good" : null, "i-timer");
+      setBadge(tlBadge, tl.active ? L("Activo", "Active") : L("Inactivo", "Idle"), tl.active ? "good" : null, "i-timer");
       document.getElementById("tabTlDot").hidden = !tl.active;
       document.getElementById("tlStartBtn").disabled = !!tl.active;
       document.getElementById("tlStopBtn").disabled = !tl.active;
       var target = tl.target || 0;
       var done = tl.done || 0;
       document.getElementById("tlProgressText").textContent =
-        done + " / " + (target > 0 ? target : "∞") + (tl.failed > 0 ? " · " + tl.failed + " fallidas" : "");
+        done + " / " + (target > 0 ? target : "∞") + (tl.failed > 0 ? " · " + tl.failed + L(" fallidas", " failed") : "");
       var prog = document.getElementById("tlProgress");
       prog.max = target > 0 ? target : 100;
       prog.value = target > 0 ? Math.min(target, done) : (tl.active ? (done * 10) % 100 : 0);
@@ -668,9 +668,9 @@
       document.getElementById("sysWifi").textContent = st.wifiSsid || "--";
       ownNetwork = !!(st.network && st.network.own);
       document.getElementById("netHint").textContent = ownNetwork
-        ? "Conectado a la red de la cámara. Al volver a la Wi-Fi de casa, conecta también este dispositivo a ella."
-        : "Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara.";
-      setBtn(document.getElementById("netBtn"), ownNetwork ? "Volver a la Wi-Fi de casa" : "Crear la red de la cámara", "i-wifi");
+        ? L("Conectado a la red de la cámara. Al volver a la Wi-Fi de casa, conecta también este dispositivo a ella.", "Connected to the camera's network. When you go back to your home Wi-Fi, connect this device to it too.")
+        : L("Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara.", "To use the remote without a router: the camera creates its own Wi-Fi and shows a QR code to join. You can also press Fn on the camera.");
+      setBtn(document.getElementById("netBtn"), ownNetwork ? L("Volver a la Wi-Fi de casa", "Go back to home Wi-Fi") : L("Crear la red de la cámara", "Create the camera's network"), "i-wifi");
       updateShots(st.shot || {});
 
       var isShooting = !!(st.shot && st.shot.shooting);
@@ -684,10 +684,10 @@
         wasShooting = isShooting;
 
         if (!liveEnabled || inGallery) {
-          setFps("Pausado", null, "i-pause");
+          setFps(L("Pausado", "Paused"), null, "i-pause");
           stalledPolls = 0;
         } else if (isShooting && !st.shot.timerMs) {
-          setFps("Capturando...", "warn", "i-aperture");
+          setFps(L("Capturando...", "Capturing..."), "warn", "i-aperture");
           stalledPolls = 0;
         } else {
           var curFrames = st.preview.frames || 0;
@@ -702,40 +702,40 @@
           }
           lastPreviewFrames = curFrames;
           if (mjpegActive) setFps(liveFpsText(), "good", "i-radio");
-          else setFps("Reconectando...", null, "i-radio");
+          else setFps(L("Reconectando...", "Reconnecting..."), null, "i-radio");
         }
       } else {
         wasOffline = false;
         wasShooting = isShooting;
-        setFps("Monitor cámara", null, "i-radio");
+        setFps(L("Monitor cámara", "Camera monitor"), null, "i-radio");
         if (st.preview && st.preview.error) {
           previewMsg.textContent = "Preview: " + st.preview.error;
         } else {
-          previewMsg.textContent = "Activando Live View hardware...";
+          previewMsg.textContent = L("Activando Live View hardware...", "Starting live view...");
         }
       }
     } catch (e) {
       wasOffline = true;
       connPill.className = "estado-pill is-offline";
-      connText.textContent = "Reconectando...";
+      connText.textContent = L("Reconectando...", "Reconnecting...");
     }
   }
 
-  // La cámara captura la foto y la escribe después: solo se da por buena cuando está en la tarjeta
+  // The camera captures the photo and writes it later: it only counts as good once it is on the card
   var timerEnd = 0;
   var timerTick = null;
 
   function showCountdown() {
     var left = Math.ceil((timerEnd - Date.now()) / 1000);
     if (left > 0) {
-      setFeedback("Foto en " + left + " s. Dispara otra vez para cancelar.", false);
+      setFeedback(L("Foto en ", "Photo in ") + left + L(" s. Dispara otra vez para cancelar.", " s. Press the shutter again to cancel."), false);
     } else {
       clearInterval(timerTick);
       timerTick = null;
     }
   }
 
-  // Autodisparador: el estado llega cada 1,8 s; entre medias la cuenta sigue aquí
+  // Self-timer: the status arrives every 1.8 s; in between, the countdown goes on here
   function updateCountdown(ms) {
     timerEnd = ms > 0 ? Date.now() + ms : 0;
     if (ms > 0 && !timerTick) {
@@ -754,25 +754,25 @@
     var saving = shot.saving || 0;
     var failed = shot.failed || 0;
     var known = lastSaved >= 0;
-    // Que el aviso de otra foto no tape enseguida el de la que ha fallado
+    // So the notice for another photo does not quickly cover the one for the photo that failed
     var quiet = Date.now() < failedUntil;
-    document.getElementById("sysShots").textContent = (shot.total || 0) + (lost ? " · " + lost + " sin guardar" : "");
+    document.getElementById("sysShots").textContent = (shot.total || 0) + (lost ? " · " + lost + L(" sin guardar", " not saved") : "");
     if (saving > 0 && saving !== savingShots && !quiet) {
-      setFeedback(saving === 1 ? "Guardando la foto..." : "Guardando " + saving + " fotos...", false);
+      setFeedback(saving === 1 ? L("Guardando la foto...", "Saving the photo...") : L("Guardando ", "Saving ") + saving + L(" fotos...", " photos..."), false);
     }
     savingShots = saving;
-    // Un contador que baja es la app reiniciada: se toma como nuevo punto de partida
+    // A counter that goes down means the app restarted: take it as the new starting point
     if (known && saved > lastSaved) {
-      if (!saving && !quiet) setFeedback(saved - lastSaved === 1 ? "Foto guardada" : "Fotos guardadas", false);
+      if (!saving && !quiet) setFeedback(saved - lastSaved === 1 ? L("Foto guardada", "Photo saved") : L("Fotos guardadas", "Photos saved"), false);
       awaitNewPhotos(saved - lastSaved);
     }
     if (known && lost > lastLost) {
       var n = lost - lastLost;
-      setFeedback((n === 1 ? "Una foto no se ha guardado" : n + " fotos no se han guardado") +
-        " en la tarjeta. Si se repite, apaga la cámara y saca la batería.", true);
+      setFeedback((n === 1 ? L("Una foto no se ha guardado", "One photo was not saved") : n + L(" fotos no se han guardado", " photos were not saved")) +
+        L(" en la tarjeta. Si se repite, apaga la cámara y saca la batería.", " to the card. If it happens again, turn the camera off and take the battery out."), true);
     }
     if (known && failed > lastFailed) {
-      setFeedback("La cámara ha cancelado un disparo: esa foto no se ha hecho. Espera un poco y repítela.", true);
+      setFeedback(L("La cámara ha cancelado un disparo: esa foto no se ha hecho. Espera un poco y repítela.", "The camera cancelled a shot: that photo was not taken. Wait a moment and try again."), true);
       failedUntil = Date.now() + 8000;
     }
     lastSaved = saved;
@@ -780,13 +780,13 @@
     lastFailed = failed;
   }
 
-  // El stream solo corre con el visor a la vista: no pausado por el usuario, fuera de Galería y con la página visible
+  // The stream only runs with the live view in sight: not paused by the user, outside the Gallery and with the page visible
   function streamWanted() {
     return liveEnabled && !inGallery && !document.hidden;
   }
 
-  // Visor: la cámara envía como mucho dos fotogramas sin confirmar, y se confirman al pintarlos. Así, con mala red
-  // o un dispositivo lento bajan los fotogramas por segundo, pero no crece el retraso.
+  // Live view: the camera sends at most two unacknowledged frames, and they are acknowledged when painted. So with a bad
+  // network or a slow device the frame rate drops, but the delay does not grow.
   var ACK = new Uint8Array([1]);
   var liveWs = null;
   var liveRetry = null;
@@ -829,7 +829,7 @@
     previewImg.src = paintingUrl;
   }
 
-  // Los relojes no coinciden: el retraso se cuenta sobre el fotograma que menos ha tardado en llegar
+  // The clocks do not match: the delay is measured against the frame that arrived fastest
   function noteDelay(buf) {
     var v = new DataView(buf);
     var diff = performance.now() - (v.getUint32(0) * 4294967296 + v.getUint32(4));
@@ -842,7 +842,7 @@
     var fps = liveSince ? Math.round(liveCount * 1000 / (now - liveSince)) : 0;
     liveSince = now;
     liveCount = 0;
-    return fps ? fps + " fps" + (liveDelay >= 100 ? " · +" + Math.round(liveDelay) + " ms" : "") : "EN VIVO";
+    return fps ? fps + " fps" + (liveDelay >= 100 ? " · +" + Math.round(liveDelay) + " ms" : "") : L("EN VIVO", "LIVE");
   }
 
   function restartMjpegStream() {
@@ -872,7 +872,7 @@
       stopMjpeg();
       liveRetry = setTimeout(startMjpegIfNeeded, 700);
     };
-    // Sin fotogramas (durante un disparo) no hay confirmaciones: el latido evita que la cámara cierre
+    // Without frames (during a shot) there are no acknowledgements: the heartbeat keeps the camera from closing
     liveBeat = setInterval(function () {
       if (ws.readyState === 1) ws.send(new Uint8Array(0));
     }, 2000);
@@ -890,7 +890,7 @@
 
   liveToggleBtn.addEventListener("click", function () {
     liveEnabled = !liveEnabled;
-    setBtn(liveToggleBtn, liveEnabled ? "Pausar visor" : "Reanudar visor", liveEnabled ? "i-pause" : "i-play");
+    setBtn(liveToggleBtn, liveEnabled ? L("Pausar visor", "Pause live view") : L("Reanudar visor", "Resume live view"), liveEnabled ? "i-pause" : "i-play");
     if (streamWanted()) {
       startMjpegIfNeeded();
     } else {
@@ -976,7 +976,7 @@
   bindZoomButton("fsZoomWideBtn", "wide");
   bindZoomButton("fsZoomTeleBtn", "tele");
 
-  // Pantalla completa del visor con controles basicos
+  // Full-screen live view with basic controls
   (function () {
     var wrap = document.querySelector(".visor-wrap");
     var openBtn = document.getElementById("fullscreenBtn");
@@ -984,7 +984,7 @@
     var canFs = !!(wrap.requestFullscreen || wrap.webkitRequestFullscreen);
     if (!canFs) { openBtn.hidden = false; }
 
-    // Modo "pseudo pantalla completa" (CSS fixed) que funciona siempre; ademas intenta la Fullscreen API nativa.
+    // "Pseudo full screen" mode (CSS fixed) that always works; it also tries the native Fullscreen API.
     function isFs() { return wrap.classList.contains("is-fs"); }
     function nativeFs() { return document.fullscreenElement === wrap || document.webkitFullscreenElement === wrap; }
     function enter() {
@@ -1056,7 +1056,7 @@
     });
   });
 
-  // La camara a veces ignora un ajuste (p. ej. en modo Auto): se avisa si no se aplico
+  // The camera sometimes ignores a setting (e.g. in Auto mode): warn if it was not applied
   document.querySelectorAll("select.adv-select").forEach(function (sel) {
     sel.addEventListener("change", function () {
       var expKey = sel.dataset.exp;
@@ -1068,11 +1068,11 @@
           var now = (st.exposure || {})[expKey];
           if (now !== undefined && String(now) !== String(wanted)) {
             var ex = st.exposure || {};
-            var why = "La cámara no aplicó el ajuste (bloqueado por el modo o el drive actual)";
+            var why = L("La cámara no aplicó el ajuste (bloqueado por el modo o el drive actual)", "The camera did not apply the setting (blocked by the current exposure or drive mode)");
             if (expKey === "pictureEffect" && ex.storageFormat && ex.storageFormat !== "jpeg") {
-              why = "El efecto de imagen solo funciona en JPEG: cambia el formato (ahora RAW o RAW+JPEG)";
+              why = L("El efecto de imagen solo funciona en JPEG: cambia el formato (ahora RAW o RAW+JPEG)", "Picture effects only work in JPEG: change the format (now RAW or RAW+JPEG)");
             } else if (ex.sceneMode === "auto") {
-              why = "La cámara no aplicó el ajuste: el modo Auto lo bloquea, usa P/A/S/M";
+              why = L("La cámara no aplicó el ajuste: el modo Auto lo bloquea, usa P/A/S/M", "The camera did not apply the setting: Auto mode blocks it, use P/A/S/M");
             }
             setFeedback(why, true);
           }
@@ -1081,14 +1081,14 @@
     });
   });
 
-  // Controles visibles de ajuste (slider / segmentado / chips).
-  // Cada <select data-ui> sigue en el DOM como fuente de verdad (oculto con .visually-hidden): el control
-  // visible se pinta a partir de sus <option>, escribe select.value y dispara su evento change, que es el
-  // flujo que ya envía el ajuste. populateSelect llama a ui.refresh() para sincronizar en sentido contrario.
+  // Visible setting controls (slider / segmented / chips).
+  // Each <select data-ui> stays in the DOM as the source of truth (hidden with .visually-hidden): the visible
+  // control is painted from its <option> elements, writes select.value and fires its change event, which is the
+  // flow that already sends the setting. populateSelect calls ui.refresh() to sync the other way.
   var SEG_MAX = 4;
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  // Iconos opcionales por valor (clave de ajuste -> [regex sobre el valor, id del sprite])
+  // Optional icons per value (setting key -> [regex on the value, sprite id])
   var OPT_ICONS = {
     wb: [
       [/^auto$/, "i-wand"], [/^daylight$/, "i-sun"], [/shade/, "i-shade"], [/cloud/, "i-cloud"],
@@ -1107,7 +1107,7 @@
     return x >= 1 && x === Math.floor(x) && (x & (x - 1)) === 0;
   }
 
-  // Marcas y etiquetas de los sliders discretos (sin entrada: una marca por opción si hay pocas)
+  // Marks and labels for the discrete sliders (no entry: one mark per option if there are few)
   var SLIDER_CFG = {
     iso: {
       tick: function (o) { return isoStop(o.value); },
@@ -1115,11 +1115,11 @@
     },
     bracketStep: {
       tick: function () { return true; },
-      label: function (o) { return (Number(o.value) / 10).toFixed(1).replace(".", ","); }
+      label: function (o) { return (Number(o.value) / 10).toFixed(1).replace(".", L(",", ".")); }
     }
   };
 
-  // "P (Programa)" -> "P", "Grande (L)" -> "L", "AF-A (automático)" -> "AF-A"
+  // "P (Program)" -> "P", "Large (L)" -> "L", "AF-A (automatic)" -> "AF-A"
   function shortLabel(label) {
     var m = /^(.*?)\s*\((.+)\)$/.exec(label);
     if (!m) return label;
@@ -1145,7 +1145,7 @@
     return list;
   }
 
-  // Grupo de radios (segmentado o chips): un solo tab stop, flechas mueven la selección
+  // Radio group (segmented or chips): a single tab stop, arrows move the selection
   function makeRadios(ui, opts, cls, optCls, compact) {
     var el = document.createElement("div");
     el.className = cls;
@@ -1187,7 +1187,7 @@
     });
     return {
       el: el,
-      // Marca la opción activa (si la hay) y deja ese botón como único tab stop
+      // Marks the active option (if any) and leaves that button as the only tab stop
       set: function (v) {
         var hit = -1;
         btns.forEach(function (b, i) {
@@ -1205,8 +1205,8 @@
     return makeRadios(ui, opts, "ui-seg", "ui-seg-opt", true);
   }
 
-  // Tarjetas con un dibujo de lo que hace cada opción, sobre un encuadre 3:2 de 300x200.
-  // Los recuadros de enfoque son los que devuelve la cámara para cada área.
+  // Cards with a drawing of what each option does, over a 3:2 frame of 300x200.
+  // The focus boxes are the ones the camera returns for each area.
   var AREA_W = 45, AREA_H = 34;
   function box(w, h, extra) {
     return '<rect x="' + (300 - w) / 2 + '" y="' + (200 - h) / 2 + '" width="' + w + '" height="' + h + '" rx="4"' + (extra || "") + "/>";
@@ -1268,7 +1268,7 @@
     return radios;
   }
 
-  // El dibujo de "Punto flexible" muestra dónde está el punto ahora: "x,y" de -1000 a 1000 desde el centro
+  // The "Flexible spot" drawing shows where the point is now: "x,y" from -1000 to 1000 from the center
   function updateFlexPoint(point) {
     var g = document.querySelector('.ui-card[data-value="flex-spot"] g');
     var p = String(point || "").split(",").map(Number);
@@ -1283,7 +1283,7 @@
     return makeRadios(ui, opts, "ui-chips", "ui-chip", false);
   }
 
-  // Segmentado con las opciones destacadas (data-lead) y el resto como chips debajo; una sola selección
+  // Segmented control with the main options (data-lead) and the rest as chips below; a single selection
   function makeSplit(ui, lead, rest) {
     var el = document.createElement("div");
     el.className = "ui-split";
@@ -1294,7 +1294,7 @@
     return { el: el, set: function (v) { a.set(v); b.set(v); } };
   }
 
-  // Slider discreto sobre la lista de opciones (índice 0 = primera): el valor se envía al soltar, no al arrastrar
+  // Discrete slider over the option list (index 0 = first): the value is sent on release, not while dragging
   function makeSlider(ui, opts) {
     var cfg = SLIDER_CFG[ui.key] || {};
     var n = opts.length;
@@ -1303,10 +1303,10 @@
     root.innerHTML =
       '<span class="ui-slider-val"></span>' +
       '<div class="ui-slider-row">' +
-      '<button type="button" class="btn-sec ui-step" aria-label="Valor anterior" title="Menos">' + iconSvg("i-minus") + "</button>" +
+      '<button type="button" class="btn-sec ui-step" aria-label="' + L("Valor anterior", "Previous value") + '" title="' + L("Menos", "Less") + '">' + iconSvg("i-minus") + "</button>" +
       '<div class="ui-slider-main"><input type="range" min="0" max="' + (n - 1) + '" step="1" value="0">' +
       '<div class="ui-ticks" aria-hidden="true"></div><div class="ui-tick-labels" aria-hidden="true"></div></div>' +
-      '<button type="button" class="btn-sec ui-step" aria-label="Valor siguiente" title="Más">' + iconSvg("i-plus") + "</button>" +
+      '<button type="button" class="btn-sec ui-step" aria-label="' + L("Valor siguiente", "Next value") + '" title="' + L("Más", "More") + '">' + iconSvg("i-plus") + "</button>" +
       "</div>";
     var val = root.querySelector(".ui-slider-val");
     var input = root.querySelector("input");
@@ -1395,7 +1395,7 @@
       timer: null
     };
 
-    // Interacción en curso o envío reciente: el status no debe pisar el valor
+    // Interaction in progress or recent send: the status must not overwrite the value
     ui.holding = function () {
       return (ui.active && Date.now() - ui.activeAt < 10000) || Date.now() < ui.holdUntil;
     };
@@ -1403,7 +1403,7 @@
       ui.active = true;
       ui.activeAt = Date.now();
     };
-    // Elige un valor: actualiza select y control, y dispara el change que envía el ajuste
+    // Picks a value: updates select and control, and fires the change event that sends the setting
     ui.choose = function (v) {
       clearTimeout(ui.timer);
       ui.active = false;
@@ -1413,14 +1413,14 @@
       ui.holdUntil = Date.now() + 8000;
       sel.dispatchEvent(new Event("change", { bubbles: true }));
     };
-    // Teclado y botones -/+: se refleja al momento y se envía cuando se deja de pulsar
+    // Keyboard and -/+ buttons: shown at once and sent when the pressing stops
     ui.schedule = function (v) {
       if (ui.comp) ui.comp.set(v);
       ui.markActive();
       clearTimeout(ui.timer);
       ui.timer = setTimeout(function () { ui.choose(v); }, 300);
     };
-    // Al terminar el envío se libera el valor tras un margen para que la cámara lo aplique
+    // When the send finishes, the value is released after a margin so the camera can apply it
     ui.track = function (p) {
       var done = function () { ui.holdUntil = Date.now() + 300; };
       p.then(done, done);
@@ -1471,7 +1471,7 @@
       ui.comp.set(sel.value);
     }
 
-    // Repinta solo si cambian las opciones; si no, solo sincroniza el valor (sin tocar el DOM)
+    // Repaints only if the options change; otherwise it just syncs the value (without touching the DOM)
     ui.refresh = function () {
       var opts = readOptions(sel);
       var kind = kindFor(opts);
@@ -1486,7 +1486,7 @@
       if (ui.comp && !ui.holding()) ui.comp.set(sel.value);
     };
 
-    // El label sigue nombrando el control: al pulsarlo se enfoca el control visible
+    // The label still names the control: pressing it focuses the visible control
     label.addEventListener("click", function (e) {
       e.preventDefault();
       var t = wrap.querySelector('[tabindex="0"], input');
@@ -1502,7 +1502,7 @@
 
   document.querySelectorAll("select[data-ui]").forEach(enhanceSelect);
 
-  // Altura real de la cabecera (puede partirse en dos filas): el panel de pestañas se pega justo debajo
+  // Actual header height (it may wrap into two rows): the tab panel sticks right below it
   (function () {
     var bar = document.querySelector(".topbar");
     function sync() { document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px"); }
@@ -1511,9 +1511,9 @@
     else window.addEventListener("resize", sync);
   })();
 
-  // Panel de pestañas de icono (patrón tabs de WAI-ARIA, activación automática, roving tabindex).
-  // Sirve para varios paneles independientes: cada uno con su raíz, su clave de localStorage y,
-  // opcionalmente, un título (.tabs-title) y un callback al cambiar de pestaña.
+  // Icon tab panel (WAI-ARIA tabs pattern, automatic activation, roving tabindex).
+  // Works for several independent panels: each with its root, its localStorage key and,
+  // optionally, a title (.tabs-title) and a callback when the tab changes.
   function initTabs(root, storageKey, onSelect) {
     var btns = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
     var title = root.querySelector(".tabs-title");
@@ -1553,8 +1553,8 @@
 
   initTabs(document.getElementById("settingsTabs"), "a6000-tab");
 
-  // Visor / Galería: las herramientas de la pestaña activa se muestran en la fila de pestañas, y al entrar en
-  // Galería se detiene el stream MJPEG (sin tocar liveEnabled: al volver al visor se reanuda solo si el usuario no lo pausó).
+  // Live view / Gallery: the active tab's tools show in the tab row, and entering the
+  // Gallery stops the live view (without touching liveEnabled: it resumes on return only if the user had not paused it).
   initTabs(document.getElementById("viewTabs"), "a6000-view", function (btn) {
     document.querySelectorAll("#viewTabs [data-tab-for]").forEach(function (g) {
       g.hidden = g.dataset.tabFor !== btn.dataset.tab;
@@ -1562,15 +1562,15 @@
     var was = inGallery;
     inGallery = btn.dataset.tab === "gallery";
     if (inGallery) stopMjpeg();
-    else if (was) startMjpegIfNeeded(); // al arrancar no: lo lanza refreshStatus cuando hay preview
+    else if (was) startMjpegIfNeeded(); // not on startup: refreshStatus starts it once there is a preview
   });
 
-  // Enfoque tactil sobre el visor
+  // Touch focus on the live view
   var visorWrap = document.querySelector(".visor-wrap");
   var afBox = document.getElementById("afBox");
   var afBoxTimers = [];
 
-  // Rectangulo realmente ocupado por la imagen (object-fit: contain) en coordenadas de pantalla
+  // Rectangle actually taken up by the image (object-fit: contain) in screen coordinates
   function visibleImageRect() {
     var r = previewImg.getBoundingClientRect();
     var nw = previewImg.naturalWidth;
@@ -1615,7 +1615,7 @@
     var ny = (e.clientY - r.top) / r.height;
     if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
     if (magOn) {
-      setFeedback("Desactiva la lupa para enfocar tocando el visor", true);
+      setFeedback(L("Desactiva la lupa para enfocar tocando el visor", "Turn the magnifier off to focus by tapping"), true);
       return;
     }
     if (stackPicking) {
@@ -1631,7 +1631,7 @@
     });
   });
 
-  // Apilado de enfoque: puntos en coordenadas 0..1 de la imagen, en el orden de disparo
+  // Focus stacking: points in 0..1 image coordinates, in shooting order
   var stackPoints = [];
   var stackPicking = false;
   var stackActive = false;
@@ -1649,7 +1649,7 @@
         m.type = "button";
         m.className = "stack-mark" + (state === "k" ? " is-ok" : state === "f" ? " is-fail" : "");
         m.textContent = i + 1;
-        m.title = "Quitar el punto " + (i + 1);
+        m.title = L("Quitar el punto ", "Remove point ") + (i + 1);
         m.setAttribute("aria-label", m.title);
         m.disabled = stackActive;
         m.style.left = (r.left - wr.left + p.x * r.width) + "px";
@@ -1666,9 +1666,9 @@
     var ok = stackStates.split("k").length - 1;
     var fail = stackStates.length - ok;
     document.getElementById("stackProgress").textContent = stackActive || stackStates
-      ? ok + " de " + n + " fotos" + (fail ? " · " + fail + " sin enfocar o sin foto" : "") + (stackActive ? " · en curso" : "")
-      : n + " punto" + (n === 1 ? "" : "s") + (n === 1 ? " · marca al menos 2" : "");
-    setBtn(document.getElementById("stackPickBtn"), stackPicking ? "Listo" : "Marcar puntos", stackPicking ? "i-check" : "i-crosshair");
+      ? ok + L(" de ", " of ") + n + L(" fotos", " photos") + (fail ? " · " + fail + L(" sin enfocar o sin foto", " not in focus or not taken") : "") + (stackActive ? L(" · en curso", " · in progress") : "")
+      : n + L(" punto", " point") + (n === 1 ? "" : "s") + (n === 1 ? L(" · marca al menos 2", " · mark at least 2") : "");
+    setBtn(document.getElementById("stackPickBtn"), stackPicking ? L("Listo", "Done") : L("Marcar puntos", "Mark points"), stackPicking ? "i-check" : "i-crosshair");
     setPressed(document.getElementById("stackPickBtn"), stackPicking);
     document.getElementById("stackPickBtn").disabled = stackActive;
     document.getElementById("stackClearBtn").disabled = stackActive || !n;
@@ -1689,7 +1689,7 @@
     if (stackPicking) {
       document.getElementById("tab-live").click();
       visorWrap.scrollIntoView({ block: "nearest" });
-      setFeedback("Toca el visor para añadir puntos, de cerca a lejos");
+      setFeedback(L("Toca el visor para añadir puntos, de cerca a lejos", "Tap the live view to add points, from near to far"));
     }
     renderStack();
   });
@@ -1722,7 +1722,7 @@
       "&y=" + lastTouch.y.toFixed(4));
   });
 
-  // Histograma en vivo (Y de la camara reducido a 64 barras)
+  // Live histogram (luma from the camera reduced to 64 bars)
   var histCanvas = document.getElementById("histCanvas");
 
   function drawHistogram(d) {
@@ -1780,7 +1780,7 @@
     apiPost("/api/setting?key=ev&value=" + encodeURIComponent(evRange.value));
   });
 
-  // Slider de EV con el mismo aspecto que los sliders de ajuste: valor grande, marcas en los EV enteros y -/+
+  // EV slider with the same look as the setting sliders: large value, marks at whole EVs and -/+
   var evValEl = document.getElementById("evVal");
   var evTicks = document.getElementById("evTicks");
   var evTickLabels = document.getElementById("evTickLabels");
@@ -1795,7 +1795,7 @@
     return (evActive && Date.now() - evActiveAt < 10000) || Date.now() < evHoldUntil;
   }
 
-  // Marcas en los EV enteros (y etiquetas); se rehacen solo si cambian rango o paso
+  // Marks at whole EVs (and labels); rebuilt only if the range or step changes
   function renderEvMarks() {
     var min = Number(evRange.min);
     var max = Number(evRange.max);
@@ -1821,7 +1821,7 @@
     }
   }
 
-  // Relleno de la pista y texto accesible a partir del valor mostrado en #evVal
+  // Track fill and accessible text from the value shown in #evVal
   function evSync() {
     renderEvMarks();
     var min = Number(evRange.min);
@@ -1923,9 +1923,9 @@
 
   function formatBytes(bytes) {
     if (bytes === undefined || bytes === null || bytes < 0) return "";
-    if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + " GB libres";
-    if (bytes >= 1048576) return Math.round(bytes / 1048576) + " MB libres";
-    return Math.round(bytes / 1024) + " KB libres";
+    if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + L(" GB libres", " GB free");
+    if (bytes >= 1048576) return Math.round(bytes / 1048576) + L(" MB libres", " MB free");
+    return Math.round(bytes / 1024) + L(" KB libres", " KB free");
   }
 
   function formatShutter(expSec) {
@@ -1948,9 +1948,9 @@
     var selBtn = document.getElementById("selectModeBtn");
     var ids = selectedIdList();
     bulkBar.hidden = !selectMode;
-    setBtn(selBtn, selectMode ? "Listo" : "Seleccionar", selectMode ? "i-check" : "i-check-square");
+    setBtn(selBtn, selectMode ? L("Listo", "Done") : L("Seleccionar", "Select"), selectMode ? "i-check" : "i-check-square");
     setPressed(selBtn, selectMode);
-    document.getElementById("bulkCountText").textContent = ids.length + " seleccionada" + (ids.length === 1 ? "" : "s");
+    document.getElementById("bulkCountText").textContent = ids.length + (ids.length === 1 ? L(" seleccionada", " selected") : L(" seleccionadas", " selected"));
     document.getElementById("bulkDownloadBtn").disabled = ids.length === 0;
     document.getElementById("bulkDeleteBtn").disabled = ids.length === 0;
   }
@@ -1963,13 +1963,13 @@
     var freeStr = formatBytes(galleryFreeBytes);
     var unreadable = galleryPhotos.length - readablePhotos().length;
     var count = galleryTotal - unreadable;
-    var countStr = count + " foto" + (count === 1 ? "" : "s");
+    var countStr = count + L(" foto", " photo") + (count === 1 ? "" : "s");
     document.getElementById("gallerySummary").textContent = freeStr ? (countStr + " · " + freeStr) : countStr;
 
     var pager = document.getElementById("galleryPager");
     var hasMore = galleryPhotos.length < galleryTotal;
     pager.hidden = galleryTotal === 0;
-    document.getElementById("galleryPageInfo").textContent = "Mostrando " + readablePhotos().length + " de " + count;
+    document.getElementById("galleryPageInfo").textContent = L("Mostrando ", "Showing ") + readablePhotos().length + L(" de ", " of ") + count;
     document.getElementById("galleryStale").hidden = !unreadable;
     document.getElementById("galleryStaleCount").textContent = unreadable;
     document.getElementById("loadMoreBtn").hidden = !hasMore;
@@ -2009,7 +2009,7 @@
     if (dlgIndex < 0 || dlgIndex >= galleryPhotos.length) return;
     var p = galleryPhotos[dlgIndex];
     dlgFullRes = !!forceFull;
-    setBtn(dlgFullResBtn, dlgFullRes ? "HD rápido" : "24 MP");
+    setBtn(dlgFullResBtn, dlgFullRes ? L("HD rápido", "Fast HD") : "24 MP");
     setPressed(dlgFullResBtn, dlgFullRes);
     var bust = photoBust[p.id] ? ("&v=" + photoBust[p.id]) : "";
     var endpoint = dlgFullRes ? "/api/photo/full" : "/api/photo/preview";
@@ -2059,7 +2059,7 @@
   }
 
   async function stepLightbox(delta) {
-    // Las fotos ilegibles se saltan
+    // Unreadable photos are skipped
     for (var target = dlgIndex + delta; target >= 0; target += delta) {
       if (target >= galleryPhotos.length && galleryPhotos.length < galleryTotal) {
         await loadPhotos(true);
@@ -2105,8 +2105,8 @@
     if (!ids || !ids.length) return;
     pendingDeleteIds = ids.slice();
     var msg = ids.length === 1
-      ? "¿Eliminar permanentemente esta captura de la tarjeta SD?"
-      : "¿Eliminar permanentemente " + ids.length + " capturas seleccionadas de la tarjeta SD?";
+      ? L("¿Eliminar permanentemente esta captura de la tarjeta SD?", "Permanently delete this photo from the SD card?")
+      : L("¿Eliminar permanentemente ", "Permanently delete ") + ids.length + L(" capturas seleccionadas de la tarjeta SD?", " selected photos from the SD card?");
     document.getElementById("confirmBody").textContent = msg;
     confirmDialog.showModal();
   }
@@ -2150,7 +2150,7 @@
     }
   });
 
-  // Zoom con rueda del raton, doble clic, arrastrar (pan) y pellizco tactil
+  // Zoom with mouse wheel, double click, drag (pan) and touch pinch
   dlgStage.addEventListener("wheel", function (e) {
     e.preventDefault();
     var factor = e.deltaY < 0 ? 1.22 : (1 / 1.22);
@@ -2266,11 +2266,11 @@
     grid.innerHTML = "";
     grid.removeAttribute("aria-busy");
     if (!readablePhotos().length) {
-      grid.innerHTML = emptyState("i-image", "Sin capturas en la SD.");
+      grid.innerHTML = emptyState("i-image", L("Sin capturas en la SD.", "No photos on the SD card."));
       return;
     }
     galleryPhotos.forEach(function (p, idx) {
-      if (p.unreadable) return; // entrada del índice sin archivo: se cuenta en el pie de la galería
+      if (p.unreadable) return; // index entry without a file: counted in the gallery footer
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "photo-tile" + (selectedIds[p.id] ? " is-selected" : "");
@@ -2285,7 +2285,7 @@
 
       var img = document.createElement("img");
       img.loading = "lazy";
-      img.alt = p.filename || "Captura";
+      img.alt = p.filename || L("Captura", "Photo");
       var bust = photoBust[p.id] ? ("&v=" + photoBust[p.id]) : "";
       img.src = "/api/photo/thumb?id=" + p.id + bust;
 
@@ -2315,8 +2315,8 @@
     });
   }
 
-  // La camara tarda varios segundos en indexar una foto recien hecha: se consulta el total hasta que aparece.
-  // Se activa con el contador de disparos del status, asi que cubre tambien el boton fisico y el timelapse.
+  // The camera takes several seconds to index a new photo: the total is polled until it shows up.
+  // Triggered by the shot counter in the status, so it also covers the physical button and the timelapse.
   function awaitNewPhotos(count) {
     newPhotosExpected = Math.max(newPhotosExpected, galleryTotal) + count;
     newPhotosDeadline = Date.now() + 25000;
@@ -2324,8 +2324,8 @@
   }
 
   async function checkNewPhotos() {
-    // Recargar con el visor abierto o en seleccion cambiaria la foto sobre la que actuan sus botones;
-    // y mientras la camara escribe se la deja tranquila
+    // Reloading with the viewer open or while selecting would change the photo its buttons act on;
+    // and while the camera is writing it is left alone
     if (photoDialog.open || selectMode || savingShots > 0) {
       newPhotosDeadline = Date.now() + 25000;
       newPhotosTimer = setTimeout(checkNewPhotos, 1500);
@@ -2355,7 +2355,7 @@
         { cache: "no-store" }
       );
       var data = await res.json();
-      if (data.ok === false) throw new Error(data.error || "respuesta no válida");
+      if (data.ok === false) throw new Error(data.error || L("respuesta no válida", "invalid answer"));
       var list = data.photos || [];
       galleryTotal = data.total !== undefined ? data.total : list.length;
       if (data.freeBytes !== undefined) galleryFreeBytes = data.freeBytes;
@@ -2373,7 +2373,7 @@
       updateBulkUi();
       updateGallerySummary();
       renderGallery();
-      // Página con pocas fotos reales: seguir, o quedaría casi vacía y con un total engañoso
+      // Page with few real photos: keep going, or it would look almost empty with a misleading total
       var missing = list.filter(function (p) { return p.unreadable; }).length;
       if (missing && missing * 2 >= list.length && galleryPhotos.length < galleryTotal) {
         await loadPhotos(true);
@@ -2381,7 +2381,7 @@
     } catch (e) {
       if (!append) {
         grid.removeAttribute("aria-busy");
-        grid.innerHTML = emptyState("i-alert-circle", "No se pudieron leer las fotos.", true);
+        grid.innerHTML = emptyState("i-alert-circle", L("No se pudieron leer las fotos.", "Could not read the photos."), true);
       }
     }
   }
@@ -2390,7 +2390,7 @@
   document.getElementById("loadMoreBtn").addEventListener("click", function () { loadPhotos(true); });
   document.getElementById("sortPhotosBtn").addEventListener("click", function (e) {
     galleryOrder = galleryOrder === "newest" ? "oldest" : "newest";
-    setBtn(e.currentTarget, galleryOrder === "newest" ? "Más recientes" : "Más antiguas");
+    setBtn(e.currentTarget, galleryOrder === "newest" ? L("Más recientes", "Newest first") : L("Más antiguas", "Oldest first"));
     loadPhotos(false);
   });
   document.getElementById("selectModeBtn").addEventListener("click", function () {

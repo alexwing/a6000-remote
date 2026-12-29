@@ -19,7 +19,7 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Pantalla de conexion de la camara: un QR grande a la izquierda y que hacer con el a la derecha. */
+/** Connection screen on the camera: a large QR on the left and what to do with it on the right. */
 public class ConnectPanel extends LinearLayout {
     private final QrView qr;
     private final TextView title;
@@ -57,7 +57,7 @@ public class ConnectPanel extends LinearLayout {
         return v;
     }
 
-    /** qrText vacio: todavia no hay nada que escanear. */
+    /** Empty qrText: nothing to scan yet. */
     public void show(String qrText, String titleText, String bodyText, String keysText) {
         qr.setText(qrText);
         title.setText(titleText);
@@ -93,7 +93,7 @@ public class ConnectPanel extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             if (matrix == null) return;
-            // Modulos de tamano entero: bordes nitidos en una pantalla de poca resolucion
+            // Whole-pixel modules: sharp edges on a low-resolution screen
             int n = matrix.getWidth();
             int cell = Math.max(1, Math.min(getWidth(), getHeight()) / n);
             int x0 = (getWidth() - n * cell) / 2;

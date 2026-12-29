@@ -56,8 +56,8 @@ public class CameraController {
         void onCameraEvent(String summary);
     }
 
-    // Reabrir la camara sobre la misma superficie falla (el overlay anterior no se libera): hay que recrearla.
-    // Se llama desde el hilo principal; al mostrarla de nuevo, surfaceCreated arranca el visor.
+    // Reopening the camera on the same surface fails (the old overlay is not released): it has to be recreated.
+    // Called on the main thread; when it is shown again, surfaceCreated starts the live view.
     public interface SurfaceHost {
         void setPreviewSurfaceVisible(boolean visible);
     }
@@ -66,7 +66,7 @@ public class CameraController {
     private static final int LV_WIDTH = 640;
     private static final int LV_HEIGHT = 0;
     private static final int LV_FORMAT_JPEG = 256;
-    // Se envian unos 30 por segundo; pedir 60 hace que siempre haya uno recien hecho esperando
+    // About 30 per second are sent; asking for 60 means there is always a fresh one waiting
     private static final int LV_FPS_MILLI = 60000;
     private static final int LV_MAX_KB = 100;
     private static final int LV_MAX_BYTES = LV_MAX_KB * 1024;
@@ -96,21 +96,21 @@ public class CameraController {
     private volatile boolean shooting = false;
     private volatile boolean mediaBusy = false;
     private volatile String lastShotTime = "";
-    private volatile String lastShotStatus = "Listo";
+    private volatile String lastShotStatus = Lang.screen("Listo", "Ready");
     private volatile int totalShots = 0;
     private volatile int selfTimerSec = 0;
-    // Fin de la cuenta atras del autodisparador (reloj elapsedRealtime); 0 si no hay
+    // End of the self-timer countdown (elapsedRealtime clock); 0 if none
     private volatile long timerEndsAt = 0;
     private volatile boolean timerCancelled = false;
     private volatile int failedShots = 0;
-    // Sin archivos nuevos en 45 s se da por perdido: deja margen a la reduccion de ruido de las exposiciones largas
+    // No new files in 45 s counts as lost: leaves room for noise reduction on long exposures
     private final PhotoSaveWatch saveWatch = new PhotoSaveWatch(
             new File(Environment.getExternalStorageDirectory(), "DCIM"), 45000L, 1000L, new PhotoSaveWatch.Listener() {
         @Override
         public void onSaveResult(int saved, int lost) {
-            if ("Guardando...".equals(lastShotStatus)) lastShotStatus = lost > 0 ? "No guardada" : "OK";
-            notifyEvent(lost > 0 ? lost + (lost == 1 ? " foto NO GUARDADA" : " fotos NO GUARDADAS") + " en la tarjeta"
-                    : saved == 1 ? "Foto guardada" : saved + " fotos guardadas");
+            if (Lang.screen("Guardando...", "Saving...").equals(lastShotStatus)) lastShotStatus = lost > 0 ? Lang.screen("No guardada", "Not saved") : "OK";
+            notifyEvent(lost > 0 ? lost + (lost == 1 ? Lang.screen(" foto NO GUARDADA", " photo NOT SAVED") : Lang.screen(" fotos NO GUARDADAS", " photos NOT SAVED")) + Lang.screen(" en la tarjeta", " to the card")
+                    : saved == 1 ? Lang.screen("Foto guardada", "Photo saved") : saved + Lang.screen(" fotos guardadas", " photos saved"));
         }
     });
     private volatile boolean adbActive = false;
@@ -126,14 +126,14 @@ public class CameraController {
     private JSONObject cachedSupJson;
     private long metaCacheAtMs = 0;
 
-    // Resultado real del ultimo AF (callback de Camera.autoFocus)
+    // Actual result of the last AF (Camera.autoFocus callback)
     private volatile long afSeq = 0;
     private volatile boolean lastAfKnown = false;
     private volatile boolean lastAfOk = false;
     private volatile long lastAfTimeMs = 0;
     private volatile String lastAfError = "";
 
-    // Enfoque tactil y lupa
+    // Touch focus and magnifier
     private String savedFocusArea;
     private volatile float lastTouchX = 0.5f;
     private volatile float lastTouchY = 0.5f;
@@ -144,7 +144,7 @@ public class CameraController {
     private volatile long magSeq = 0;
     private volatile String lastMagInfo = "";
 
-    // Histograma del preview (ultimo AnalizedData)
+    // Preview histogram (last AnalizedData)
     private volatile short[] histY;
     private volatile short[] histR;
     private volatile short[] histG;
@@ -176,18 +176,18 @@ public class CameraController {
             if (!tlActive) return;
             if (shooting) {
                 tlFailedCount++;
-                Log.w(TAG, "Timelapse: tick omitido, disparo anterior en curso");
+                Log.w(TAG, "Timelapse: tick skipped, previous shot in progress");
             } else if (triggerShoot(false).optBoolean("ok", false)) {
                 tlDoneCount++;
             } else {
                 tlFailedCount++;
-                Log.w(TAG, "Timelapse: disparo rechazado");
+                Log.w(TAG, "Timelapse: shot rejected");
             }
-            // Los intentos fallidos tambien cuentan hacia el objetivo: la serie siempre termina
+            // Failed attempts also count towards the target: the series always ends
             if (tlTargetCount > 0 && tlDoneCount + tlFailedCount >= tlTargetCount) {
                 tlActive = false;
                 tlNextShotAtMs = 0;
-                notifyEvent("Timelapse completado (" + tlDoneCount + (tlFailedCount > 0 ? ", " + tlFailedCount + " fallidas" : "") + ")");
+                notifyEvent(Lang.screen("Timelapse completado (", "Timelapse finished (") + tlDoneCount + (tlFailedCount > 0 ? ", " + tlFailedCount + Lang.screen(" fallidas", " failed") : "") + ")");
                 return;
             }
             long delayMs = tlIntervalSec * 1000L;
@@ -216,7 +216,7 @@ public class CameraController {
             lastShotStatus = "Timeout";
             try { if (cameraEx != null) cameraEx.cancelTakePicture(); } catch (Throwable ignored) {}
             restartPreviewAfterShot();
-            notifyEvent("Disparo: timeout");
+            notifyEvent(Lang.screen("Disparo: timeout", "Shot: timeout"));
         }
     };
 
@@ -297,7 +297,7 @@ public class CameraController {
                 cameraEx.setShutterListener(new CameraEx.ShutterListener() {
                     @Override
                     public void onShutter(int status, CameraEx cam) {
-                        // La cuenta atras la ha cancelado el usuario: no es un fallo
+                        // The user cancelled the countdown: not a failure
                         if (timerCancelled && status == CameraEx.ShutterListener.STATUS_CANCELED) {
                             timerCancelled = false;
                             return;
@@ -307,11 +307,11 @@ public class CameraController {
                         timerEndsAt = 0;
                         if (status == CameraEx.ShutterListener.STATUS_OK) {
                             totalShots++;
-                            lastShotStatus = "Guardando...";
+                            lastShotStatus = Lang.screen("Guardando...", "Saving...");
                             saveWatch.shotTaken(filesPerShot());
                             lastShotTime = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
                         } else if (status == CameraEx.ShutterListener.STATUS_CANCELED) {
-                            lastShotStatus = "Cancelado";
+                            lastShotStatus = Lang.screen("Cancelado", "Cancelled");
                             shotFailed();
                         } else {
                             lastShotStatus = "Error (" + status + ")";
@@ -329,7 +329,7 @@ public class CameraController {
                                 restartPreviewAfterShot();
                             }
                         }, 120L);
-                        notifyEvent("Disparo: " + lastShotStatus);
+                        notifyEvent(Lang.screen("Disparo: ", "Shot: ") + lastShotStatus);
                     }
                 });
                 metaCacheAtMs = 0;
@@ -402,12 +402,12 @@ public class CameraController {
         } catch (Throwable t) {
             previewError = "Restart: " + t.toString();
             previewRunning = false;
-            Log.w(TAG, "restartPreview intento " + restartAttempts + ": " + t);
+            Log.w(TAG, "restartPreview attempt " + restartAttempts + ": " + t);
             scheduleRestartRetry();
         }
     }
 
-    // Si el visor no arranca tras un disparo (camara aun ocupada), se reintenta; como ultimo recurso se reabre la camara
+    // If the live view does not start after a shot (camera still busy), retry; as a last resort, reopen the camera
     private int restartAttempts = 0;
     private static final int RESTART_MAX_ATTEMPTS = 6;
 
@@ -420,9 +420,9 @@ public class CameraController {
             }
             if (restartAttempts == RESTART_MAX_ATTEMPTS) {
                 restartAttempts = 0;
-                // Ultimo recurso: liberar y reabrir la camara conservando la serie de timelapse
+                // Last resort: release and reopen the camera, keeping the timelapse series
                 if (currentHolder == null) return;
-                Log.w(TAG, "restartPreview: reabriendo la camara");
+                Log.w(TAG, "restartPreview: reopening the camera");
                 synchronized (CameraController.this) {
                     stopPreview();
                     if (cameraEx != null) {
@@ -446,7 +446,7 @@ public class CameraController {
                 mainHandler.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        notifyEvent(previewRunning ? "Visor recuperado" : "Visor: no se pudo recuperar");
+                        notifyEvent(previewRunning ? Lang.screen("Visor recuperado", "Live view recovered") : Lang.screen("Visor: no se pudo recuperar", "Live view: could not recover"));
                     }
                 }, 2500L);
                 return;
@@ -514,11 +514,11 @@ public class CameraController {
         }
     }
 
-    // Fotograma recien leido, o null si la camara aun no tiene uno posterior a "after"
+    // Frame just read, or null if the camera has none newer than "after" yet
     LiveFrame getFrameAfter(long after) {
         if (!isLiveStreamReady()) return null;
         synchronized (lvLock) {
-            // Con dos visores, uno aprovecha lo que acaba de leer el otro: cada lectura cuesta unos 17 ms
+            // With two viewers, one reuses what the other has just read: each read takes about 17 ms
             boolean fresh = cachedJpegStamp > after && SystemClock.elapsedRealtime() - cachedJpegStamp < 20L;
             byte[] jpeg = fresh ? cachedJpeg : getPreviewJpeg();
             return jpeg == null || cachedJpegStamp <= after ? null : new LiveFrame(jpeg, cachedJpegStamp);
@@ -589,7 +589,7 @@ public class CameraController {
         Log.w(TAG, key + ": " + t);
     }
 
-    // Listeners de las funciones extra (histograma, lupa, area de enfoque): un fallo no impide abrir la camara
+    // Listeners for the extra features (histogram, magnifier, focus area): a failure does not stop the camera from opening
     private void registerExtraListeners() {
         try {
             cameraEx.setPreviewAnalizeListener(new CameraEx.PreviewAnalizeListener() {
@@ -616,7 +616,7 @@ public class CameraController {
                 @Override
                 public void onChanged(boolean enabled, int ratio, int unused, Pair pos, CameraEx cam) {
                     lastMagInfo = "changed enabled=" + enabled + " ratio=" + ratio + " arg3=" + unused + " pos=" + pairStr(pos);
-                    // arg3 es el ratio pedido (100/200); ratio es la ampliacion real aplicada
+                    // arg3 is the requested ratio (100/200); ratio is the magnification actually applied
                     magOn = enabled;
                     magRatio = enabled && unused > 0 ? unused : 100;
                     magSeq++;
@@ -678,11 +678,11 @@ public class CameraController {
         }
     };
 
-    // Tras cancelar un AF bloqueado, el firmware necesita una pausa: sin ella el siguiente falla o no avisa nunca
+    // After cancelling a stuck AF the firmware needs a pause: without it the next one fails or never reports back
     private static final long AF_RESTART_DELAY_MS = 150L;
     private Runnable pendingAf;
 
-    // Solo desde el hilo principal. onFail (opcional) se ejecuta si el AF no llega a arrancar; el motivo queda en lastAfError
+    // Main thread only. onFail (optional) runs if AF never starts; the reason is left in lastAfError
     private void startAutoFocus(final Camera.AutoFocusCallback cb, final Runnable onFail) {
         cancelAf();
         pendingAf = new Runnable() {
@@ -690,13 +690,13 @@ public class CameraController {
             public void run() {
                 pendingAf = null;
                 try {
-                    if (normalCam == null) throw new IllegalStateException("Camara no abierta");
+                    if (normalCam == null) throw new IllegalStateException(Lang.web("Camara no abierta", "Camera not open"));
                     normalCam.autoFocus(new Camera.AutoFocusCallback() {
                         private boolean fired = false;
 
                         @Override
                         public void onAutoFocus(boolean success, Camera camera) {
-                            // El firmware puede avisar mas de una vez por enfoque
+                            // The firmware may report more than once per focus
                             if (fired) return;
                             fired = true;
                             cb.onAutoFocus(success, camera);
@@ -712,7 +712,7 @@ public class CameraController {
         mainHandler.postDelayed(pendingAf, AF_RESTART_DELAY_MS);
     }
 
-    // Solo desde el hilo principal
+    // Main thread only
     private void cancelAf() {
         if (pendingAf != null) {
             mainHandler.removeCallbacks(pendingAf);
@@ -721,12 +721,12 @@ public class CameraController {
         try { if (normalCam != null) normalCam.cancelAutoFocus(); } catch (Throwable ignored) {}
     }
 
-    // Lanza el AF en el hilo principal y espera (hasta waitMs) al callback para devolver el resultado real
+    // Starts AF on the main thread and waits (up to waitMs) for the callback to return the actual result
     private void runAutoFocusAndWait(JSONObject res, int waitMs) throws Exception {
         final long seq = afSeq;
         lastAfError = "";
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            // Boton fisico (hilo principal): el callback llega a este mismo hilo, asi que no se puede esperar aqui
+            // Physical button (main thread): the callback arrives on this same thread, so it cannot wait here
             startAutoFocus(afCallback, null);
             res.put("afDone", false);
             return;
@@ -752,7 +752,7 @@ public class CameraController {
         try {
             if (normalCam == null) {
                 res.put("ok", false);
-                res.put("error", "Camara no abierta");
+                res.put("error", Lang.web("Camara no abierta", "Camera not open"));
                 return res;
             }
             if (cancel) {
@@ -763,15 +763,15 @@ public class CameraController {
                     }
                 });
                 res.put("ok", true);
-                notifyEvent("AF cancelado");
+                notifyEvent(Lang.screen("AF cancelado", "AF cancelled"));
                 return res;
             }
             runAutoFocusAndWait(res, 3000);
             res.put("ok", true);
             if (res.optBoolean("afDone", false)) {
-                res.put("message", res.optBoolean("focused", false) ? "AF: enfocado" : "AF: sin enfoque");
+                res.put("message", res.optBoolean("focused", false) ? Lang.web("AF: enfocado", "AF: in focus") : Lang.web("AF: sin enfoque", "AF: not in focus"));
             } else {
-                res.put("message", "AF disparado (sin respuesta aun)");
+                res.put("message", Lang.web("AF disparado (sin respuesta aun)", "AF started (no answer yet)"));
             }
             notifyEvent(res.optString("message"));
         } catch (Throwable t) {
@@ -791,13 +791,13 @@ public class CameraController {
         return FOCUS_COORD_MIN + Math.round(c * (FOCUS_COORD_MAX - FOCUS_COORD_MIN));
     }
 
-    // Enfoque tactil: x,y normalizados 0..1 sobre la imagen visible. restore=true devuelve el focusAreaMode previo.
+    // Touch focus: x,y normalized 0..1 over the visible image. restore=true brings back the previous focusAreaMode.
     public JSONObject touchAf(float nx, float ny, boolean restore) {
         JSONObject res = new JSONObject();
         try {
             if (normalCam == null || cameraEx == null) {
                 res.put("ok", false);
-                res.put("error", "Enfoque tactil solo disponible en camara Sony");
+                res.put("error", Lang.web("Enfoque tactil solo disponible en camara Sony", "Touch focus is only available on a Sony camera"));
                 return res;
             }
             if (restore) {
@@ -811,7 +811,7 @@ public class CameraController {
                     });
                     if (prev == null) {
                         res.put("ok", true);
-                        res.put("message", "AF normal: nada que restaurar");
+                        res.put("message", Lang.web("AF normal: nada que restaurar", "Normal AF: nothing to restore"));
                         return res;
                     }
                     Camera.Parameters params = normalCam.getParameters();
@@ -822,7 +822,7 @@ public class CameraController {
                     metaCacheAtMs = 0;
                     res.put("ok", true);
                     res.put("restored", prev);
-                    res.put("message", "AF normal: " + prev);
+                    res.put("message", Lang.web("AF normal: ", "Normal AF: ") + prev);
                 }
                 return res;
             }
@@ -851,8 +851,8 @@ public class CameraController {
             runAutoFocusAndWait(res, 3000);
             res.put("ok", true);
             res.put("message", res.optBoolean("afDone", false)
-                    ? (res.optBoolean("focused", false) ? "AF tactil: enfocado" : "AF tactil: sin enfoque")
-                    : "AF tactil lanzado (sin respuesta aun)");
+                    ? (res.optBoolean("focused", false) ? Lang.web("AF tactil: enfocado", "Touch AF: in focus") : Lang.web("AF tactil: sin enfoque", "Touch AF: not in focus"))
+                    : Lang.web("AF tactil lanzado (sin respuesta aun)", "Touch AF started (no answer yet)"));
             notifyEvent(res.optString("message"));
         } catch (Throwable t) {
             Log.w(TAG, "touchAf: " + t);
@@ -864,13 +864,13 @@ public class CameraController {
         return res;
     }
 
-    // Lupa de enfoque: on=true activa a ratio (100/200) centrada en x,y; on=false vuelve a 100
+    // Focus magnifier: on=true enables it at ratio (100/200) centered on x,y; on=false goes back to 100
     public JSONObject setMagnify(final boolean on, final int ratio, float nx, float ny) {
         JSONObject res = new JSONObject();
         try {
             if (cameraEx == null) {
                 res.put("ok", false);
-                res.put("error", "Lupa solo disponible en camara Sony");
+                res.put("error", Lang.web("Lupa solo disponible en camara Sony", "The magnifier is only available on a Sony camera"));
                 return res;
             }
             final long seq = magSeq;
@@ -888,14 +888,14 @@ public class CameraController {
                 }
             });
             if (err != null) throw err;
-            // El firmware confirma por listener; sin AF manual ignora la peticion en silencio
+            // The firmware confirms through the listener; without manual focus it silently ignores the request
             long deadline = System.currentTimeMillis() + 900L;
             while (magSeq == seq && System.currentTimeMillis() < deadline) {
                 try { Thread.sleep(30L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
             }
             if (on && !magOn) {
                 res.put("ok", false);
-                res.put("error", "La lupa solo se activa en enfoque manual (MF)");
+                res.put("error", Lang.web("La lupa solo se activa en enfoque manual (MF)", "The magnifier only works in manual focus (MF)"));
                 return res;
             }
             if (!on) {
@@ -905,7 +905,7 @@ public class CameraController {
             res.put("ok", true);
             res.put("on", magOn);
             res.put("ratio", magRatio);
-            res.put("message", on ? "Lupa " + ratio + "%" : "Lupa desactivada");
+            res.put("message", on ? Lang.web("Lupa ", "Magnifier ") + ratio + "%" : Lang.web("Lupa desactivada", "Magnifier off"));
             notifyEvent(res.optString("message"));
         } catch (Throwable t) {
             Log.w(TAG, "setMagnify: " + t);
@@ -959,24 +959,24 @@ public class CameraController {
         try {
             if (normalCam == null) {
                 res.put("ok", false);
-                res.put("error", "Camara no abierta");
+                res.put("error", Lang.web("Camara no abierta", "Camera not open"));
                 return res;
             }
             synchronized (shootLock) {
                 if (timerEndsAt > 0) {
                     cancelSelfTimer();
                     res.put("ok", true);
-                    res.put("message", "Cuenta atras cancelada");
+                    res.put("message", Lang.web("Cuenta atras cancelada", "Countdown cancelled"));
                     return res;
                 }
                 if (shooting) {
                     res.put("ok", false);
-                    res.put("error", "Disparo en curso");
+                    res.put("error", Lang.web("Disparo en curso", "Already shooting"));
                     return res;
                 }
                 shooting = true;
             }
-            // Cubre la fase de AF: takePictureNow rearma este timeout al disparar de verdad
+            // Covers the AF phase: takePictureNow rearms this timeout when it really shoots
             mainHandler.removeCallbacks(shotTimeoutRunnable);
             mainHandler.postDelayed(shotTimeoutRunnable, 10000L);
             mainHandler.post(new Runnable() {
@@ -988,7 +988,7 @@ public class CameraController {
                         return;
                     }
                     try {
-                        // El firmware puede exigir la lupa apagada para disparar
+                        // The firmware may need the magnifier off to shoot
                         if (magOn && cameraEx != null) {
                             try { cameraEx.stopPreviewMagnification(); } catch (Throwable t) { warnOnce("stopMagnify", t); }
                             magOn = false;
@@ -999,7 +999,7 @@ public class CameraController {
                                 @Override
                                 public void onAutoFocus(boolean success, Camera camera) {
                                     recordAf(success);
-                                    // Si el disparo ya vencio por timeout, un aviso tardio no debe disparar
+                                    // If the shot already timed out, a late callback must not shoot
                                     if (shooting) takePictureNow();
                                 }
                             }, new Runnable() {
@@ -1024,7 +1024,7 @@ public class CameraController {
                 }
             });
             res.put("ok", true);
-            res.put("message", "Disparo enviado");
+            res.put("message", Lang.web("Disparo enviado", "Shot sent"));
         } catch (Throwable t) {
             try {
                 res.put("ok", false);
@@ -1049,7 +1049,7 @@ public class CameraController {
         }
     }
 
-    // Con el autodisparador puesto la camara rechaza takePicture: tiene su propia orden, y el visor sigue hasta la foto
+    // With the self-timer on the camera rejects takePicture: it has its own command, and the live view goes on until the photo
     private void startSelfTimer() {
         long waitMs = selfTimerSec * 1000L;
         mainHandler.removeCallbacks(shotTimeoutRunnable);
@@ -1058,7 +1058,7 @@ public class CameraController {
         timerCancelled = false;
         timerEndsAt = SystemClock.elapsedRealtime() + waitMs;
         cameraEx.startSelfTimerShutter();
-        notifyEvent("Foto en " + selfTimerSec + " s (dispara otra vez para cancelar)");
+        notifyEvent(Lang.screen("Foto en ", "Photo in ") + selfTimerSec + Lang.screen(" s (dispara otra vez para cancelar)", " s (press again to cancel)"));
     }
 
     private void cancelSelfTimer() {
@@ -1071,9 +1071,9 @@ public class CameraController {
                 mainHandler.removeCallbacks(shotTimeoutRunnable);
                 try { cameraEx.cancelSelfTimerShutter(); } catch (Throwable t) { warnOnce("cancelSelfTimer", t); }
                 saveWatch.shotFailed();
-                lastShotStatus = "Cancelado";
+                lastShotStatus = Lang.screen("Cancelado", "Cancelled");
                 shooting = false;
-                notifyEvent("Cuenta atras cancelada");
+                notifyEvent(Lang.screen("Cuenta atras cancelada", "Countdown cancelled"));
             }
         });
     }
@@ -1083,7 +1083,7 @@ public class CameraController {
         try {
             shooting = true;
             timerCancelled = false;
-            lastShotStatus = "Disparando...";
+            lastShotStatus = Lang.screen("Disparando...", "Shooting...");
             if (cameraEx != null && selfTimerSec > 0) {
                 startSelfTimer();
                 return;
@@ -1181,7 +1181,7 @@ public class CameraController {
         try {
             if (cameraEx == null) {
                 res.put("ok", false);
-                res.put("error", "Zoom solo disponible en camara Sony");
+                res.put("error", Lang.web("Zoom solo disponible en camara Sony", "Zoom is only available on a Sony camera"));
                 return res;
             }
             mainHandler.removeCallbacks(zoomStopRunnable);
@@ -1244,7 +1244,7 @@ public class CameraController {
             res.put("maxSpeed", maxSpd);
             res.put("powerZoomStatus", powerZoomStatus);
             res.put("autoStopMs", autoStopMs);
-            notifyEvent("Zoom " + dir + " (vel " + chosenSpeed + ")");
+            notifyEvent("Zoom " + dir + Lang.screen(" (vel ", " (speed ") + chosenSpeed + ")");
         } catch (Throwable t) {
             lastZoomError = t.toString();
             try {
@@ -1270,7 +1270,7 @@ public class CameraController {
         try {
             if (cameraEx == null) {
                 res.put("ok", false);
-                res.put("error", "Solo disponible en camara Sony");
+                res.put("error", Lang.web("Solo disponible en camara Sony", "Only available on a Sony camera"));
                 return res;
             }
             mainHandler.post(new Runnable() {
@@ -1284,7 +1284,7 @@ public class CameraController {
                 }
             });
             res.put("ok", true);
-            notifyEvent("Apertura " + (delta > 0 ? "+" : "-"));
+            notifyEvent(Lang.screen("Apertura ", "Aperture ") + (delta > 0 ? "+" : "-"));
         } catch (Throwable t) {
             try { res.put("ok", false); res.put("error", t.toString()); } catch (Exception ignored) {}
         }
@@ -1296,7 +1296,7 @@ public class CameraController {
         try {
             if (cameraEx == null) {
                 res.put("ok", false);
-                res.put("error", "Solo disponible en camara Sony");
+                res.put("error", Lang.web("Solo disponible en camara Sony", "Only available on a Sony camera"));
                 return res;
             }
             mainHandler.post(new Runnable() {
@@ -1310,7 +1310,7 @@ public class CameraController {
                 }
             });
             res.put("ok", true);
-            notifyEvent("Velocidad " + (delta > 0 ? "+" : "-"));
+            notifyEvent(Lang.screen("Velocidad ", "Shutter speed ") + (delta > 0 ? "+" : "-"));
         } catch (Throwable t) {
             try { res.put("ok", false); res.put("error", t.toString()); } catch (Exception ignored) {}
         }
@@ -1322,14 +1322,14 @@ public class CameraController {
         try {
             if (normalCam == null) {
                 res.put("ok", false);
-                res.put("error", "Camara no abierta");
+                res.put("error", Lang.web("Camara no abierta", "Camera not open"));
                 return res;
             }
             Camera.Parameters params = normalCam.getParameters();
             CameraEx.ParametersModifier mod = (cameraEx != null) ? cameraEx.createParametersModifier(params) : null;
 
             if ("iso".equals(key)) {
-                if (mod == null) throw new IllegalStateException("ISO requiere CameraEx");
+                if (mod == null) throw new IllegalStateException(Lang.web("ISO requiere CameraEx", "ISO needs CameraEx"));
                 mod.setISOSensitivity(Integer.parseInt(value));
             } else if ("ev".equals(key)) {
                 params.setExposureCompensation(Integer.parseInt(value));
@@ -1338,13 +1338,13 @@ public class CameraController {
             } else if ("focusMode".equals(key)) {
                 params.setFocusMode(value);
             } else if ("driveMode".equals(key)) {
-                if (mod == null) throw new IllegalStateException("DriveMode requiere CameraEx");
+                if (mod == null) throw new IllegalStateException(Lang.web("DriveMode requiere CameraEx", "DriveMode needs CameraEx"));
                 mod.setDriveMode(value);
             } else if ("selfTimer".equals(key)) {
-                if (mod == null) throw new IllegalStateException("SelfTimer requiere CameraEx");
+                if (mod == null) throw new IllegalStateException(Lang.web("SelfTimer requiere CameraEx", "SelfTimer needs CameraEx"));
                 mod.setSelfTimer(Integer.parseInt(value));
             } else if ("colorMode".equals(key)) {
-                if (mod == null) throw new IllegalStateException("ColorMode requiere CameraEx");
+                if (mod == null) throw new IllegalStateException(Lang.web("ColorMode requiere CameraEx", "ColorMode needs CameraEx"));
                 mod.setColorMode(value);
             } else if ("flashMode".equals(key)) {
                 params.setFlashMode(value);
@@ -1352,7 +1352,7 @@ public class CameraController {
                 params.setSceneMode(value);
             } else if (!applyModifierSetting(mod, key, value)) {
                 res.put("ok", false);
-                res.put("error", "Ajuste desconocido: " + key);
+                res.put("error", Lang.web("Ajuste desconocido: ", "Unknown setting: ") + key);
                 return res;
             }
 
@@ -1370,11 +1370,11 @@ public class CameraController {
         return res;
     }
 
-    // Receta de color: todos los ajustes en un solo setParameters, para no pasar por colores intermedios
+    // Color recipe: all settings in a single setParameters, to avoid passing through intermediate colors
     public synchronized JSONObject applyRecipe(Map<String, String> values) {
         JSONObject res = new JSONObject();
         try {
-            if (normalCam == null || cameraEx == null) throw new IllegalStateException("Camara no abierta");
+            if (normalCam == null || cameraEx == null) throw new IllegalStateException(Lang.web("Camara no abierta", "Camera not open"));
             Camera.Parameters params = normalCam.getParameters();
             CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
             if (values.get("wb") != null) params.setWhiteBalance(values.get("wb"));
@@ -1386,7 +1386,7 @@ public class CameraController {
             normalCam.setParameters(params);
             res.put("ok", true);
             rememberColor(mod);
-            notifyEvent("Receta de color aplicada");
+            notifyEvent(Lang.screen("Receta de color aplicada", "Color recipe applied"));
         } catch (Throwable t) {
             try {
                 res.put("ok", false);
@@ -1396,7 +1396,7 @@ public class CameraController {
         return res;
     }
 
-    // Ajustes extra que solo expone ParametersModifier; false si la clave no es una de ellas
+    // Extra settings only exposed by ParametersModifier; false if the key is not one of them
     private static boolean applyModifierSetting(CameraEx.ParametersModifier mod, String key, String value) {
         if (!("pictureEffect".equals(key) || "dro".equals(key) || "hdr".equals(key)
                 || "meteringMode".equals(key) || "storageFormat".equals(key)
@@ -1406,7 +1406,7 @@ public class CameraController {
                 || "aspectRatio".equals(key) || "imageSize".equals(key) || isFineColor(key))) {
             return false;
         }
-        if (mod == null) throw new IllegalStateException(key + " requiere CameraEx");
+        if (mod == null) throw new IllegalStateException(key + Lang.web(" requiere CameraEx", " needs CameraEx"));
         if (isFineColor(key)) {
             setFineColor(mod, key, Integer.parseInt(value));
             return true;
@@ -1427,7 +1427,7 @@ public class CameraController {
         return true;
     }
 
-    // Ajuste fino del color del JPEG. wbAmber: + ambar, - azul. wbMagenta: + magenta, - verde
+    // Fine tuning of the JPEG color. wbAmber: + amber, - blue. wbMagenta: + magenta, - green
     private static final String[] FINE_COLOR = {
             "contrast", "saturation", "sharpness", "wbTemp", "wbAmber", "wbMagenta", "droLevel"};
 
@@ -1436,8 +1436,8 @@ public class CameraController {
         return false;
     }
 
-    // Al cerrar la app la camara conserva estilo y blancos, pero devuelve a su valor contraste, saturacion, nitidez y DRO.
-    // Se guarda el conjunto y se repone al abrir solo si estilo y blancos siguen igual: pasar por Auto los borra
+    // When the app closes, the camera keeps style and white balance but resets contrast, saturation, sharpness and DRO.
+    // The set is saved and restored on opening only if style and white balance are unchanged: going through Auto clears them
     private static String colorBase(CameraEx.ParametersModifier m) {
         return m.getColorMode() + "," + m.getLightBalanceForWhiteBalance() + "," + m.getColorCompensationForWhiteBalance();
     }
@@ -1501,7 +1501,7 @@ public class CameraController {
         return r;
     }
 
-    // Cada lectura nueva va en su propio try: si el firmware falla en una, el resto del status sigue
+    // Each new read has its own try: if the firmware fails on one, the rest of the status goes on
     private void putSupportedExtras(JSONObject sup, Camera.Parameters p, CameraEx camEx) {
         try { sup.put("flashMode", toJsonArray(p.getSupportedFlashModes())); } catch (Throwable t) { warnOnce("sup flashMode", t); }
         try { sup.put("sceneMode", toJsonArray(p.getSupportedSceneModes())); } catch (Throwable t) { warnOnce("sup sceneMode", t); }
@@ -1551,7 +1551,7 @@ public class CameraController {
         try { exp.put("imageSize", safeStr(m.getImageSize())); } catch (Throwable t) { warnOnce("exp imageSize", t); }
     }
 
-    // lastAf, enfoque tactil, lupa e histograma; nunca debe tumbar el status
+    // lastAf, touch focus, magnifier and histogram; must never break the status
     private void putExtraStatus(JSONObject root) {
         try {
             JSONObject af = new JSONObject();
@@ -1584,13 +1584,13 @@ public class CameraController {
         }
     }
 
-    // Mismo cerrojo (this) y mismo getParameters que applySetting
+    // Same lock (this) and same getParameters as applySetting
     public synchronized JSONObject getCaps() {
         JSONObject res = new JSONObject();
         try {
             if (normalCam == null) {
                 res.put("ok", false);
-                res.put("error", "Camara no abierta");
+                res.put("error", Lang.web("Camara no abierta", "Camera not open"));
                 return res;
             }
             Camera.Parameters params = null;
@@ -1627,7 +1627,7 @@ public class CameraController {
         return res;
     }
 
-    // Recorre por reflexion los getSupported*/isSupported*/is*Supported sin argumentos
+    // Walks the no-argument getSupported*/isSupported*/is*Supported methods by reflection
     private static JSONObject dumpSupported(Object target) {
         JSONObject out = new JSONObject();
         if (target == null) return out;
@@ -1676,20 +1676,20 @@ public class CameraController {
         return String.valueOf(v);
     }
 
-    // Apilado de enfoque por puntos. La A6000 no deja mover el motor de enfoque desde una app
-    // (focus-drive-supported=false) y se sabe que shiftFocusPosition la bloquea: no usarlo.
-    // En su lugar se enfoca con el AF en cada punto elegido y se dispara sin volver a enfocar.
+    // Focus stacking by points. The A6000 does not let an app move the focus motor
+    // (focus-drive-supported=false) and shiftFocusPosition is known to freeze it: do not use it.
+    // Instead, AF focuses on each chosen point and the shot is taken without focusing again.
     private static final int STACK_MAX_POINTS = 20;
     private volatile Thread stackThread;
     private volatile boolean stackActive = false;
     private volatile int stackTotal = 0;
-    private volatile String stackStates = ""; // un caracter por punto: k foto hecha, f sin foto
+    private volatile String stackStates = ""; // one character per point: k photo taken, f no photo
 
     public synchronized JSONObject startFocusStack(String pointsText) {
         try {
             String[] parts = pointsText != null && pointsText.length() > 0 ? pointsText.split(";") : new String[0];
             if (parts.length < 2 || parts.length > STACK_MAX_POINTS) {
-                return stackError("Marca entre 2 y " + STACK_MAX_POINTS + " puntos");
+                return stackError(Lang.web("Marca entre 2 y ", "Mark between 2 and ") + STACK_MAX_POINTS + Lang.web(" puntos", " points"));
             }
             final float[][] points = new float[parts.length][2];
             for (int i = 0; i < parts.length; i++) {
@@ -1697,16 +1697,16 @@ public class CameraController {
                 points[i][0] = Float.parseFloat(xy[0]);
                 points[i][1] = Float.parseFloat(xy[1]);
                 if (!(points[i][0] >= 0f && points[i][0] <= 1f && points[i][1] >= 0f && points[i][1] <= 1f)) {
-                    return stackError("Punto fuera de la imagen");
+                    return stackError(Lang.web("Punto fuera de la imagen", "Point outside the image"));
                 }
             }
-            if (normalCam == null || cameraEx == null) return stackError("Camara no abierta");
-            if (stackThread != null || tlActive || shooting || mediaBusy) return stackError("La camara esta ocupada");
+            if (normalCam == null || cameraEx == null) return stackError(Lang.web("Camara no abierta", "Camera not open"));
+            if (stackThread != null || tlActive || shooting || mediaBusy) return stackError(Lang.web("La camara esta ocupada", "The camera is busy"));
             Camera.Parameters params = normalCam.getParameters();
             CameraEx.ParametersModifier mod = cameraEx.createParametersModifier(params);
-            if ("manual".equals(params.getFocusMode())) return stackError("Pon el enfoque en automatico (AF)");
+            if ("manual".equals(params.getFocusMode())) return stackError(Lang.web("Pon el enfoque en automatico (AF)", "Set focus to automatic (AF)"));
             if (!"single".equals(mod.getDriveMode()) || mod.getSelfTimer() != 0) {
-                return stackError("Quita la rafaga, el bracketing y el autodisparador");
+                return stackError(Lang.web("Quita la rafaga, el bracketing y el autodisparador", "Turn off burst, bracketing and the self-timer"));
             }
             stackTotal = points.length;
             stackStates = "";
@@ -1720,7 +1720,7 @@ public class CameraController {
             stackThread.start();
             return new JSONObject().put("ok", true);
         } catch (Throwable t) {
-            return stackError("Puntos no validos: " + t.getMessage());
+            return stackError(Lang.web("Puntos no validos: ", "Invalid points: ") + t.getMessage());
         }
     }
 
@@ -1744,7 +1744,7 @@ public class CameraController {
         boolean restoreArea = savedFocusArea == null;
         try {
             for (int i = 0; i < points.length && stackActive; i++) {
-                notifyEvent("Apilado: punto " + (i + 1) + "/" + points.length);
+                notifyEvent(Lang.screen("Apilado: punto ", "Stacking: point ") + (i + 1) + "/" + points.length);
                 boolean focused = false;
                 for (int attempt = 0; attempt < 2 && !focused && stackActive; attempt++) {
                     focused = touchAf(points[i][0], points[i][1], false).optBoolean("focused", false);
@@ -1757,14 +1757,14 @@ public class CameraController {
             stackActive = false;
             stackThread = null;
             int done = countStackOk();
-            notifyEvent("Apilado: " + done + " de " + points.length + " fotos");
+            notifyEvent(Lang.screen("Apilado: ", "Stacking: ") + done + Lang.screen(" de ", " of ") + points.length + Lang.screen(" fotos", " photos"));
         }
     }
 
     private boolean stackShoot() {
         int before = totalShots;
         if (!triggerShoot(false).optBoolean("ok", false)) return false;
-        // El propio disparo vence a los 8 s; despues hace falta el visor para volver a enfocar
+        // The shot itself times out after 8 s; then the live view is needed to focus again
         long deadline = System.currentTimeMillis() + 15000L;
         while ((shooting || !liveSeqRunning) && System.currentTimeMillis() < deadline) {
             try { Thread.sleep(50L); } catch (InterruptedException e) { break; }
@@ -1780,7 +1780,7 @@ public class CameraController {
     }
 
     public JSONObject startTimelapse(int intervalSec, int count) {
-        if (stackThread != null) return stackError("Apilado de enfoque en curso");
+        if (stackThread != null) return stackError(Lang.web("Apilado de enfoque en curso", "Focus stacking in progress"));
         JSONObject res = new JSONObject();
         try {
             stopTimelapse();
@@ -1792,7 +1792,7 @@ public class CameraController {
             tlNextShotAtMs = System.currentTimeMillis() + 300L;
             mainHandler.postDelayed(tlRunnable, 300L);
             res.put("ok", true);
-            notifyEvent("Timelapse: cada " + tlIntervalSec + "s");
+            notifyEvent(Lang.screen("Timelapse: cada ", "Timelapse: every ") + tlIntervalSec + "s");
         } catch (Throwable t) {
             try { res.put("ok", false); res.put("error", t.toString()); } catch (Exception ignored) {}
         }
@@ -1806,11 +1806,11 @@ public class CameraController {
         mainHandler.removeCallbacks(tlRunnable);
         JSONObject res = new JSONObject();
         try { res.put("ok", true); } catch (Exception ignored) {}
-        if (wasActive) notifyEvent("Timelapse detenido");
+        if (wasActive) notifyEvent(Lang.screen("Timelapse detenido", "Timelapse stopped"));
         return res;
     }
 
-    // Con la red propia WifiManager no informa de nada: MainActivity indica aqui su nombre (null = red de casa)
+    // On its own network WifiManager reports nothing: MainActivity sets its name here (null = home network)
     private volatile String ownSsid = null;
     private volatile int ownStations = 0;
 
@@ -2069,8 +2069,8 @@ public class CameraController {
         return out;
     }
 
-    // El indice puede incluir fotos que ya no estan en la tarjeta o que el firmware no sabe leer: se devuelven marcadas con "unreadable"
-    // en vez de omitirlas, porque la web pagina por posicion
+    // The index may include photos no longer on the card or that the firmware cannot read: they are returned as "unreadable"
+    // instead of being left out, because the web page pages by position
     private JSONObject describePhoto(MediaManager mm, Cursor cursor, SimpleDateFormat fmt) throws Exception {
         JSONObject item = new JSONObject();
         item.put("id", mm.getImageId(cursor));
@@ -2080,7 +2080,7 @@ public class CameraController {
             item.put("folder", safeStr(info.getFolder()));
             String filename = safeStr(info.getFilename());
             item.put("filename", filename);
-            // Archivo borrado fuera de la camara: el indice conserva la entrada, pero todos sus datos llegan vacios
+            // File deleted outside the camera: the index keeps the entry, but all its data comes back empty
             if (filename.length() == 0) {
                 item.put("unreadable", true);
                 return item;
@@ -2102,8 +2102,8 @@ public class CameraController {
         return item;
     }
 
-    // ImageInfo abre un cursor (1 MB de memoria compartida) y una ficha nativa por foto y no ofrece forma de cerrarlos.
-    // Si se dejan al recolector, cada listado de la galeria acumula unos 100 MB de memoria virtual.
+    // ImageInfo opens a cursor (1 MB of shared memory) and a native record per photo and offers no way to close them.
+    // Left to the garbage collector, each gallery listing piles up about 100 MB of virtual memory.
     private void releaseImageInfo(ImageInfo info) {
         if (info == null) return;
         try {
@@ -2123,7 +2123,7 @@ public class CameraController {
         }
     }
 
-    // ImageInfo.getDate lanza NullPointerException si la foto no trae fecha
+    // ImageInfo.getDate throws NullPointerException if the photo has no date
     private static String photoDate(ImageInfo info, SimpleDateFormat fmt) {
         try {
             java.util.Date d = info.getDate();
@@ -2171,15 +2171,15 @@ public class CameraController {
                     }
                     return new ByteArrayInputStream(embedded);
                 }
-                // Sin vista previa incrustada (fotos editadas) reduce el navegador: descodificar aqui un JPEG progresivo
-                // de 24 MP pide mas de 70 MB y cuelga la camara entera
+                // Without an embedded preview (edited photos) the browser scales it down: decoding a progressive
+                // 24 MP JPEG here needs over 70 MB and freezes the whole camera
                 return info.getFullImage();
             }
             return info.getThumbnail();
         } catch (Throwable t) {
             return null;
         } finally {
-            // La foto completa se lee por su URI: el flujo sigue valido despues
+            // The full photo is read through its URI: the stream stays valid afterwards
             releaseImageInfo(info);
         }
     }
@@ -2300,12 +2300,12 @@ public class CameraController {
         }
     }
 
-    // Borrar o rotar libera la camara (releaseCamera), lo que cancelaria la serie
+    // Deleting or rotating releases the camera (releaseCamera), which would cancel the series
     private JSONObject timelapseBusyError() {
         JSONObject out = new JSONObject();
         try {
             out.put("ok", false);
-            out.put("error", "Hay una serie en curso: detenla antes de borrar o rotar");
+            out.put("error", Lang.web("Hay una serie en curso: detenla antes de borrar o rotar", "A series is running: stop it before deleting or rotating"));
         } catch (Exception ignored) {}
         return out;
     }
@@ -2364,7 +2364,7 @@ public class CameraController {
             out.put("failed", failed);
             out.put("freeBytes", getSdFreeBytes());
             if (deleted.length() > 0) {
-                notifyEvent("Eliminadas: " + deleted.length());
+                notifyEvent(Lang.screen("Eliminadas: ", "Deleted: ") + deleted.length());
             }
         } catch (Throwable t) {
             try {
@@ -2388,7 +2388,7 @@ public class CameraController {
         try {
             if (!DeviceInfo.getInstance().isCamera()) {
                 out.put("ok", false);
-                out.put("error", "Rotacion solo disponible en camara Sony");
+                out.put("error", Lang.web("Rotacion solo disponible en camara Sony", "Rotation is only available on a Sony camera"));
                 return out;
             }
             MediaManager mm = MediaManager.create(appContext);
@@ -2418,8 +2418,8 @@ public class CameraController {
                 }
             }
             out.put("ok", ok);
-            if (!ok) out.put("error", "No se pudo rotar la imagen");
-            else notifyEvent("Foto rotada");
+            if (!ok) out.put("error", Lang.web("No se pudo rotar la imagen", "Could not rotate the image"));
+            else notifyEvent(Lang.screen("Foto rotada", "Photo rotated"));
         } catch (Throwable t) {
             try {
                 out.put("ok", false);
