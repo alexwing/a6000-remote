@@ -111,3 +111,8 @@ Other programs can open the live view as MJPEG at `/stream.mjpg`. All routes are
 
 Built on the work of [ma1co](https://github.com/ma1co) and the OpenMemories project. See
 [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## License
+
+[MIT](LICENSE). The third-party components keep their own licenses, listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
