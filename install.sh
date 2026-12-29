@@ -2,14 +2,15 @@
 # Installs the APK on the camera over ADB and reopens the app.
 # If the app closes and Sony's launcher comes to the front, it calls finishAndroid: the camera leaves Android,
 # refuses to open apps and drops the Wi-Fi. That is why Tweak is kept in front while installing.
-# Usage: ./install.sh <camera ip>   (or set A6000_IP)
+# Usage: ./install.sh <camera ip> [apk]   (or set A6000_IP; without an apk it installs the one you built)
 export MSYS_NO_PATHCONV=1
-IP=${1:-$A6000_IP}; [ -n "$IP" ] || { echo "Usage: ./install.sh <camera ip>"; exit 1; }
+IP=${1:-$A6000_IP}; [ -n "$IP" ] || { echo "Usage: ./install.sh <camera ip> [apk]"; exit 1; }
 S="adb -s $IP:5555"
 APK="$(cygpath -m "$(cd "$(dirname "$0")" && pwd)")/app/build/outputs/apk/debug/app-debug.apk"
 BRIDGE=com.github.ma1co.openmemories.tweak
 apo_off() { timeout 8 $S shell am broadcast -a com.android.server.DAConnectionManagerService.apo --es apo_info APO/NO >/dev/null; }
 
+[ -z "$2" ] || APK=$(cygpath -m "$2")
 [ -f "$APK" ] || { echo "APK not found: $APK"; exit 1; }
 timeout 10 adb connect "$IP:5555"
 timeout 8 $S shell am start -n $BRIDGE/.MainActivity >/dev/null

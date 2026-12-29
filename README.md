@@ -32,8 +32,8 @@ the camera menu.
 ## Requirements
 
 - A Sony A6000. It is the only model this has been tested on.
-- To build: JDK 17 or later and the Android SDK (platform 34).
 - To install the first time: a USB cable and [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE).
+- Only if you want to build it yourself: JDK 17 or later and the Android SDK (platform 34).
 
 > [!WARNING]
 > This is an unofficial project, not affiliated with Sony. It runs custom software on the camera and uses
@@ -41,23 +41,28 @@ the camera menu.
 
 ## Install
 
-### 1. Build the APK
+You do not need to build anything: every [release](https://github.com/alexwing/a6000-remote/releases/latest) includes the
+APK.
 
-```bash
-git clone https://github.com/alexwing/a6000-remote.git
-cd a6000-remote
-./gradlew assembleDebug
-```
+### 1. Download
 
-Set `ANDROID_HOME`, or create a `local.properties` file with `sdk.dir=<path to the SDK>`. The result is
-`app/build/outputs/apk/debug/app-debug.apk`.
+1. The app: `a6000-remote-1.0.apk` from the [latest release](https://github.com/alexwing/a6000-remote/releases/latest).
+2. The USB installer: `pmca-gui` for Windows or macOS from the
+   [Sony-PMCA-RE releases](https://github.com/ma1co/Sony-PMCA-RE/releases/latest). On Linux, follow
+   [its instructions](https://github.com/ma1co/Sony-PMCA-RE#linux).
 
 ### 2. Install it over USB
 
-Connect the camera by USB and run `pmca-console` from Sony-PMCA-RE:
+1. Turn the camera on with a charged battery and connect it by USB. If the computer does not find it, set MENU → Setup →
+   USB Connection to **MTP** or **Mass Storage**.
+2. Open `pmca-gui` and go to the **Install app** tab.
+3. Choose **Select an apk**, press **Open apk...** and pick the file you downloaded.
+4. Press **Install selected app** and wait for it to finish before unplugging the camera.
+
+From the command line, with `pmca-console`:
 
 ```bash
-pmca-console install -f app/build/outputs/apk/debug/app-debug.apk
+pmca-console install -f a6000-remote-1.0.apk
 ```
 
 ### 3. Open it
@@ -76,8 +81,22 @@ While the app is open it starts ADB on port 5555, so later versions do not need 
 [OpenMemories: Tweak](https://github.com/ma1co/OpenMemories-Tweak) installed on the camera:
 
 ```bash
-./install.sh <camera ip>
+./install.sh <camera ip> a6000-remote-1.0.apk
 ```
+
+## Building from source
+
+```bash
+git clone https://github.com/alexwing/a6000-remote.git
+cd a6000-remote
+./gradlew assembleDebug
+```
+
+Set `ANDROID_HOME`, or create a `local.properties` file with `sdk.dir=<path to the SDK>`. The result is
+`app/build/outputs/apk/debug/app-debug.apk`.
+
+Install it with `pmca-console install -f <apk>` or with `install.sh`, which uses this file by default. A build of your own
+is signed with your own key, so the camera will not install it over the release: uninstall the app first.
 
 ## Merging a focus stacking series
 
