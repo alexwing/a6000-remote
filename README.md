@@ -13,6 +13,8 @@ the camera menu.
 | --- | --- |
 | ![Camera screen with the address of the remote over the live view](docs/camera-screen.jpg) | ![Camera screen with a QR code and the address](docs/camera-connect.jpg) |
 
+<img src="docs/web-phone.png" width="300" alt="Color recipes and white balance on a phone, with the dark theme">
+
 ## What it does
 
 - **Live view** at about 20-25 fps, over a WebSocket that never queues more than two frames, so a slow network lowers
