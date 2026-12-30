@@ -434,7 +434,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
                     try { wifiManager.setWifiEnabled(true); } catch (Throwable ignored) {}
                 }
             }, 1200L);
-            updatePanel();
+            closePanel(); // at home the live view is wanted, not the QR: Fn shows it again
         }
     }
 

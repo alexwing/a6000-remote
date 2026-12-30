@@ -46,7 +46,7 @@ APK.
 
 ### 1. Download
 
-1. The app: `a6000-remote-1.1.apk` from the [latest release](https://github.com/alexwing/a6000-remote/releases/latest).
+1. The app: `a6000-remote-1.2.apk` from the [latest release](https://github.com/alexwing/a6000-remote/releases/latest).
 2. The USB installer: `pmca-gui` for Windows or macOS from the
    [Sony-PMCA-RE releases](https://github.com/ma1co/Sony-PMCA-RE/releases/latest). On Linux, follow
    [its instructions](https://github.com/ma1co/Sony-PMCA-RE#linux).
@@ -62,7 +62,7 @@ APK.
 From the command line, with `pmca-console`:
 
 ```bash
-pmca-console install -f a6000-remote-1.1.apk
+pmca-console install -f a6000-remote-1.2.apk
 ```
 
 ### 3. Open it
@@ -83,7 +83,7 @@ While the app is open it starts ADB on port 5555, so later versions do not need 
 [OpenMemories: Tweak](https://github.com/ma1co/OpenMemories-Tweak) installed on the camera:
 
 ```bash
-./install.sh <camera ip> a6000-remote-1.1.apk
+./install.sh <camera ip> a6000-remote-1.2.apk
 ```
 
 ## Building from source
