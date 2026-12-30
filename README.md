@@ -46,7 +46,7 @@ APK.
 
 ### 1. Download
 
-1. The app: `a6000-remote-1.0.apk` from the [latest release](https://github.com/alexwing/a6000-remote/releases/latest).
+1. The app: `a6000-remote-1.1.apk` from the [latest release](https://github.com/alexwing/a6000-remote/releases/latest).
 2. The USB installer: `pmca-gui` for Windows or macOS from the
    [Sony-PMCA-RE releases](https://github.com/ma1co/Sony-PMCA-RE/releases/latest). On Linux, follow
    [its instructions](https://github.com/ma1co/Sony-PMCA-RE#linux).
@@ -62,7 +62,7 @@ APK.
 From the command line, with `pmca-console`:
 
 ```bash
-pmca-console install -f a6000-remote-1.0.apk
+pmca-console install -f a6000-remote-1.1.apk
 ```
 
 ### 3. Open it
@@ -72,6 +72,8 @@ pmca-console install -f a6000-remote-1.0.apk
 3. Open the address shown on the camera screen, such as `http://<camera ip>:8080`, or press **Fn** for a QR code.
 
 Away from home, press **Fn** and then the center button: the camera creates its own network and shows the QR codes.
+That network has no Internet, so many phones keep using mobile data and the remote does not load: turn off mobile data,
+and if the phone asks, choose to stay connected.
 **MENU** closes the app.
 
 ### Updating over Wi-Fi
@@ -81,7 +83,7 @@ While the app is open it starts ADB on port 5555, so later versions do not need 
 [OpenMemories: Tweak](https://github.com/ma1co/OpenMemories-Tweak) installed on the camera:
 
 ```bash
-./install.sh <camera ip> a6000-remote-1.0.apk
+./install.sh <camera ip> a6000-remote-1.1.apk
 ```
 
 ## Building from source

@@ -93,18 +93,20 @@ public class ConnectPanel extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             if (matrix == null) return;
-            // Whole-pixel modules: sharp edges on a low-resolution screen
+            // The 640x480 image is stretched to a 16:9 screen, so each pixel is 4/3 as wide as it is tall:
+            // modules are drawn taller to look square. Whole pixels keep the edges sharp.
             int n = matrix.getWidth();
-            int cell = Math.max(1, Math.min(getWidth(), getHeight()) / n);
-            int x0 = (getWidth() - n * cell) / 2;
-            int y0 = (getHeight() - n * cell) / 2;
+            int cellW = Math.max(1, Math.min(getWidth() / n, getHeight() * 3 / 4 / n));
+            int cellH = Math.max(1, Math.min(getHeight() / n, Math.round(cellW * 4 / 3f)));
+            int x0 = (getWidth() - n * cellW) / 2;
+            int y0 = (getHeight() - n * cellH) / 2;
             paint.setColor(Color.WHITE);
-            canvas.drawRect(x0, y0, x0 + n * cell, y0 + n * cell, paint);
+            canvas.drawRect(x0, y0, x0 + n * cellW, y0 + n * cellH, paint);
             paint.setColor(Color.BLACK);
             for (int y = 0; y < n; y++) {
                 for (int x = 0; x < n; x++) {
                     if (matrix.get(x, y)) {
-                        canvas.drawRect(x0 + x * cell, y0 + y * cell, x0 + (x + 1) * cell, y0 + (y + 1) * cell, paint);
+                        canvas.drawRect(x0 + x * cellW, y0 + y * cellH, x0 + (x + 1) * cellW, y0 + (y + 1) * cellH, paint);
                     }
                 }
             }

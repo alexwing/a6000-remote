@@ -487,7 +487,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback,
         } else if (!ownNetwork.isReady()) {
             connectPanel.show("", Lang.screen("Creando la red...", "Creating the network..."), Lang.screen("Suele tardar unos segundos.", "It usually takes a few seconds."), back);
         } else if (panelStep == 2 || (panelStep == 0 && ownNetwork.getStationCount() > 0)) {
-            connectPanel.show(url, Lang.screen("2. Abre el mando", "2. Open the remote"), Lang.screen("Escanea este codigo.\n\n", "Scan this code.\n\n") + url,
+            connectPanel.show(url, Lang.screen("2. Abre el mando", "2. Open the remote"), Lang.screen("Escanea este codigo.\n\n", "Scan this code.\n\n") + url
+                            // Phones send the browser through mobile data when the Wi-Fi has no Internet
+                            + Lang.screen("\n\nSi no carga, apaga los datos moviles.", "\n\nIf it does not load, turn off mobile data."),
                     Lang.screen("Izquierda: ver el codigo Wi-Fi\n", "Left: show the Wi-Fi code\n") + back);
         } else {
             connectPanel.show(OwnNetwork.wifiQr(ownNetwork.getSsid(), ownNetwork.getPassword()),

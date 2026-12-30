@@ -669,7 +669,7 @@
       ownNetwork = !!(st.network && st.network.own);
       document.getElementById("netHint").textContent = ownNetwork
         ? L("Conectado a la red de la cámara. Al volver a la Wi-Fi de casa, conecta también este dispositivo a ella.", "Connected to the camera's network. When you go back to your home Wi-Fi, connect this device to it too.")
-        : L("Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara.", "To use the remote without a router: the camera creates its own Wi-Fi and shows a QR code to join. You can also press Fn on the camera.");
+        : L("Para usar el mando sin router: la cámara crea su Wi-Fi y enseña en su pantalla un código QR para entrar. También con el botón Fn de la cámara. Si luego el mando no carga, apaga los datos móviles.", "To use the remote without a router: the camera creates its own Wi-Fi and shows a QR code to join. You can also press Fn on the camera. If the remote does not load afterwards, turn off mobile data.");
       setBtn(document.getElementById("netBtn"), ownNetwork ? L("Volver a la Wi-Fi de casa", "Go back to home Wi-Fi") : L("Crear la red de la cámara", "Create the camera's network"), "i-wifi");
       updateShots(st.shot || {});
 
